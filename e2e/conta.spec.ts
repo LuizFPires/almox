@@ -70,7 +70,9 @@ test.describe('criar conta e ser liberado pelo engenheiro', () => {
     // 3. Agora a pessoa entra na obra como almoxarife.
     await entrarCom(page, email, 'senha-da-conta-123')
     await page.waitForURL((u) => u.pathname === '/inicio')
-    await expect(page.getByRole('link', { name: /conta e obra/ })).toHaveText('Almoxarife')
+    await expect(page.getByRole('link', { name: /conta e obra/ })).toHaveAccessibleName(
+      'Minha conta e obra: Almoxarife',
+    )
   })
 
   test('e-mail que já tem conta recebe a mesma tela (sem dizer que existe)', async ({ page }) => {

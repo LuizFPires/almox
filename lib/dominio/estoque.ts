@@ -5,6 +5,8 @@ export type UnidadeEstoque = {
   id: string
   codigo: string
   status: 'livre' | 'em_uso' | 'manutencao' | 'baixada'
+  /** Tem avaria aberta que não tira de uso (a peça segue operando, só marcada). */
+  avariadaEmUso?: boolean
 }
 
 export type PosseVisivel = { unidadeId: string; pessoa: string; desde: string }
@@ -12,7 +14,14 @@ export type PosseVisivel = { unidadeId: string; pessoa: string; desde: string }
 export type TipoEstoque = { id: string; nome: string; icone: string; unidades: UnidadeEstoque[] }
 
 export type LinhaComQuem =
-  | { tipo: 'pessoa'; codigo: string; pessoa: string; desde: string; pendente: boolean }
+  | {
+      tipo: 'pessoa'
+      codigo: string
+      pessoa: string
+      desde: string
+      pendente: boolean
+      avariadaEmUso: boolean
+    }
   | { tipo: 'manutencao'; codigo: string }
 
 export type ResumoTipo = {
@@ -23,6 +32,8 @@ export type ResumoTipo = {
   livres: number
   noCanteiro: number
   manutencao: number
+  /** Peças que continuam em uso mas estão marcadas com avaria. */
+  avariadasEmUso: number
   /** Em uso com pessoas que este usuário não vê (consulta de empreiteira). */
   comOutrasEmpresas: number
   linhas: LinhaComQuem[]
@@ -55,6 +66,7 @@ export function resumirEstoque(
           pessoa: p.pessoa,
           desde: p.desde,
           pendente: ehPendencia(p.desde, agora),
+          avariadaEmUso: u.avariadaEmUso === true,
         })
       } else {
         comOutras++
@@ -73,6 +85,7 @@ export function resumirEstoque(
       livres: ativas.filter((u) => u.status === 'livre').length,
       noCanteiro: emUso.length,
       manutencao: ativas.filter((u) => u.status === 'manutencao').length,
+      avariadasEmUso: ativas.filter((u) => u.avariadaEmUso === true).length,
       comOutrasEmpresas: comOutras,
       linhas,
     }

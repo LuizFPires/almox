@@ -2,6 +2,18 @@ import { formatarData, formatarHora } from '@/lib/formatos/datas'
 import { formatarBRL } from '@/lib/formatos/moeda'
 import { rotuloMotivo } from './devolucao'
 
+/** Gravidade da avaria: tira a peça de uso (vai p/ manutenção) ou a peça continua em uso. */
+export const GRAVIDADES = [
+  { valor: 'tira_de_uso', rotulo: 'Tira de uso' },
+  { valor: 'continua_em_uso', rotulo: 'Continua em uso' },
+] as const
+
+export type GravidadeAvaria = (typeof GRAVIDADES)[number]['valor']
+
+export function rotuloGravidade(gravidade: string): string {
+  return GRAVIDADES.find((g) => g.valor === gravidade)?.rotulo ?? gravidade
+}
+
 /** Indenização da avaria: o valor ajustado pelo engenheiro ou, sem ajuste, o de reposição. */
 export function valorIndenizacao(a: { valorReposicao: number; valorIndenizacao: number | null }): {
   centavos: number

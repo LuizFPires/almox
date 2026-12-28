@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { textoMensagemAvaria, valorIndenizacao } from './avaria'
+import { rotuloGravidade, textoMensagemAvaria, valorIndenizacao } from './avaria'
+
+describe('rotuloGravidade', () => {
+  it('traduz a gravidade da avaria', () => {
+    expect(rotuloGravidade('tira_de_uso')).toBe('Tira de uso')
+    expect(rotuloGravidade('continua_em_uso')).toBe('Continua em uso')
+  })
+
+  it('devolve o próprio valor quando não conhece', () => {
+    expect(rotuloGravidade('xpto')).toBe('xpto')
+  })
+})
 
 describe('valorIndenizacao', () => {
   it('sem ajuste, vale a reposição', () => {

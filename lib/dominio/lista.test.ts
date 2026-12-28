@@ -150,6 +150,7 @@ describe('estoque', () => {
         pessoa: 'Raimundo Alves',
         desde: '2026-10-10T19:40:00Z',
         pendente: true,
+        avariadaEmUso: false,
       },
       { tipo: 'manutencao', codigo: 'MT-03' },
     ])

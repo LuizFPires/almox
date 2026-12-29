@@ -255,6 +255,7 @@ export type Database = {
       }
       baixa: {
         Row: {
+          avaria_em_uso_antes: boolean
           criada_em: string
           detalhes: string | null
           id: string
@@ -267,6 +268,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          avaria_em_uso_antes?: boolean
           criada_em?: string
           detalhes?: string | null
           id?: string
@@ -278,6 +280,7 @@ export type Database = {
           usuario_id: string
         }
         Update: {
+          avaria_em_uso_antes?: boolean
           criada_em?: string
           detalhes?: string | null
           id?: string

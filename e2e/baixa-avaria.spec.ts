@@ -85,6 +85,31 @@ test.describe('baixa por peça e avaria que continua em uso', () => {
     await expect(page.getByText(/^2 unidades/)).toBeVisible()
   })
 
+  test('peça que mudou em outro celular: avisa e atualiza a ficha', async ({
+    page,
+    request,
+  }, info) => {
+    const nome = `Mudou ${info.project.name}-${Date.now() % 100000}`
+    const { tipo, prefixo, eng } = await criarFerramenta(request, nome, 1)
+    await entrarComo(page, 'engenheiro', '/inicio')
+    await page.goto(`/cadastros/ferramenta/${tipo}`)
+    await page.getByRole('button', { name: `${prefixo}-01 · livre` }).click()
+    const gaveta = page.getByRole('dialog')
+    await gaveta.getByRole('button', { name: 'Dar baixa' }).click()
+    await gaveta.getByText('Venda', { exact: true }).click()
+    const [u] = await eng.get<{ id: string }[]>(`unidade?select=id&tipo_id=eq.${tipo}`)
+    await eng.post('rpc/registrar_baixa', {
+      p_obra: OBRA,
+      p_unidade: u?.id,
+      p_motivo: 'sucata',
+      p_detalhes: '',
+    })
+    await gaveta.getByRole('button', { name: 'Confirmar baixa' }).click()
+    await expect(gaveta.getByRole('alert')).toHaveText(/A situação da peça mudou/)
+    await expect(gaveta.getByText('Sucata')).toBeVisible()
+    await expect(gaveta.getByRole('button', { name: 'Reativar' })).toBeVisible()
+  })
+
   test('avaria avulsa: continua em uso só marca; depois é resolvida', async ({
     page,
     request,

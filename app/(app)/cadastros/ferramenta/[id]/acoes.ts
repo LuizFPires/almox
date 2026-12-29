@@ -8,7 +8,7 @@ import { MOTIVOS, type Motivo } from '@/lib/dominio/devolucao'
 
 export type EstadoPeca = { erro?: string; ok?: boolean }
 
-const MUDOU = 'A situação da peça mudou. Feche e confira de novo.'
+const MUDOU = 'A situação da peça mudou. Confira de novo.'
 
 /** Telas que contam ou mostram a peça. */
 function revalidar(tipoId: string) {
@@ -30,6 +30,12 @@ function mensagem(codigo: string | undefined, padrao: string) {
   return padrao
 }
 
+/** Peça que mudou em outro celular: atualiza a ficha junto com a mensagem. */
+function falhou(form: FormData, codigo: string | undefined, padrao: string): EstadoPeca {
+  if (codigo === 'P0002') revalidar(String(form.get('tipo') ?? ''))
+  return { erro: mensagem(codigo, padrao) }
+}
+
 /** Dar baixa: a peça livre sai do estoque da obra (por peça, com motivo). */
 export async function darBaixa(_: EstadoPeca, form: FormData): Promise<EstadoPeca> {
   const { supabase, obraId } = await exigirEngenheiro()
@@ -41,7 +47,7 @@ export async function darBaixa(_: EstadoPeca, form: FormData): Promise<EstadoPec
     p_motivo: motivo,
     p_detalhes: String(form.get('detalhes') ?? '').slice(0, 300),
   })
-  if (error) return { erro: mensagem(error.code, 'Não foi possível dar baixa. Tente de novo.') }
+  if (error) return falhou(form, error.code, 'Não foi possível dar baixa. Tente de novo.')
   revalidar(String(form.get('tipo') ?? ''))
   return { ok: true }
 }
@@ -53,7 +59,7 @@ export async function reativar(_: EstadoPeca, form: FormData): Promise<EstadoPec
     p_obra: obraId,
     p_unidade: String(form.get('unidade') ?? ''),
   })
-  if (error) return { erro: mensagem(error.code, 'Não foi possível reativar. Tente de novo.') }
+  if (error) return falhou(form, error.code, 'Não foi possível reativar. Tente de novo.')
   revalidar(String(form.get('tipo') ?? ''))
   return { ok: true }
 }
@@ -65,7 +71,7 @@ export async function resolverAvaria(_: EstadoPeca, form: FormData): Promise<Est
     p_obra: obraId,
     p_unidade: String(form.get('unidade') ?? ''),
   })
-  if (error) return { erro: mensagem(error.code, 'Não foi possível salvar. Tente de novo.') }
+  if (error) return falhou(form, error.code, 'Não foi possível salvar. Tente de novo.')
   revalidar(String(form.get('tipo') ?? ''))
   return { ok: true }
 }
@@ -94,6 +100,7 @@ export async function registrarAvaria(pedido: PedidoAvaria): Promise<EstadoPeca>
     p_gravidade: gravidade,
   })
   if (error) {
+    if (error.code === 'P0002' || error.code === '22023') revalidar(pedido.tipoId)
     return {
       erro:
         error.code === 'AL005' || error.code === '22023'

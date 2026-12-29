@@ -114,7 +114,7 @@ Estas regras são invariantes: nenhuma tela ou API pode violá-las.
 | **RN-16** | O valor de reposição é cadastrado **por tipo de ferramenta, por unidade**, apenas pelo engenheiro. O aviso usa o valor vigente no momento do encerramento do dia. |
 | **RN-17** | O QR do capacete contém **apenas um token opaco** (sem nome, CPF ou dados). Lido fora do app, não revela nada. |
 | **RN-18** | Todo movimento registra: pessoa, usuário que lançou, data/hora, via (QR/manual), itens e quantidades. **Movimentos não são apagados nem editados**; correções são feitas por novo movimento de estorno, com motivo. Exceção só para materiais: o engenheiro edita ou apaga o lançamento, e cada edição fica gravada como versão (F-16). |
-| **RN-19** | **Baixa por peça:** só o engenheiro, só em peça **livre** (ou em manutenção), com motivo (devolvida ao proprietário, fim de locação, perda/roubo, venda, sucata, outro). A peça sai de todos os totais da obra; o histórico fica. **Reativar** desfaz. Não existe baixa geral nem por empresa. |
+| **RN-19** | **Baixa por peça:** só o engenheiro, só em peça **livre** (ou em manutenção), com motivo (devolvida ao proprietário, fim de locação, perda/roubo, venda, sucata, outro). A peça sai de todos os totais da obra; o histórico fica. **Reativar** desfaz e devolve a marca de avaria, se havia. Não existe baixa geral nem por empresa. |
 
 ## 7. Funcionalidades
 

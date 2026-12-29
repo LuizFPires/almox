@@ -38,6 +38,8 @@ create table public.baixa (
   unidade_id uuid not null,
   motivo public.motivo_baixa not null,
   detalhes text check (detalhes is null or (length(btrim(detalhes)) > 0 and length(detalhes) <= 300)),
+  -- Marca de avaria na hora da baixa: reativar a devolve.
+  avaria_em_uso_antes boolean not null default false,
   usuario_id uuid not null references public.usuario (id),
   criada_em timestamptz not null default now(),
   reativada_em timestamptz,
@@ -86,8 +88,8 @@ begin
     raise exception 'Detalhes da baixa: texto de até 300 caracteres.' using errcode = '22023';
   end if;
   update public.unidade set status = 'baixada', avaria_em_uso = false where id = v.id;
-  insert into public.baixa (obra_id, unidade_id, motivo, detalhes, usuario_id)
-    values (p_obra, p_unidade, p_motivo, nullif(btrim(p_detalhes), ''), (select auth.uid()));
+  insert into public.baixa (obra_id, unidade_id, motivo, detalhes, avaria_em_uso_antes, usuario_id)
+    values (p_obra, p_unidade, p_motivo, nullif(btrim(p_detalhes), ''), v.avaria_em_uso, (select auth.uid()));
   insert into public.alteracao (obra_id, tabela, registro_id, campo, de, para, usuario_id, usuario_nome)
     values (p_obra, 'unidade', v.id, 'status', 'livre', 'baixada', (select auth.uid()),
       (select nome from public.usuario where id = (select auth.uid())));
@@ -111,7 +113,11 @@ begin
   if v.id is null or v.status <> 'baixada' then
     raise exception 'Peça não está baixada.' using errcode = 'P0002';
   end if;
-  update public.unidade set status = 'livre' where id = v.id;
+  update public.unidade
+     set status = 'livre',
+         avaria_em_uso = exists (select 1 from public.baixa b where b.unidade_id = v.id
+                                  and b.reativada_em is null and b.avaria_em_uso_antes)
+   where id = v.id;
   update public.baixa set reativada_em = now(), reativada_por = (select auth.uid())
     where unidade_id = p_unidade and reativada_em is null;
   insert into public.alteracao (obra_id, tabela, registro_id, campo, de, para, usuario_id, usuario_nome)
@@ -526,10 +532,13 @@ create or replace FUNCTION public.fotos_vencidas(p_limite integer DEFAULT 100)
 AS $function$
   select a.foto_path from public.avaria a
    where a.foto_apagada_em is null
+     -- Marca ainda aberta (inclusive devolvida ao reativar): a foto continua valendo.
+     and not (a.gravidade = 'continua_em_uso'
+              and exists (select 1 from public.unidade u where u.id = a.unidade_id and u.avaria_em_uso))
      and exists (
        select 1 from public.alteracao l
         where l.tabela = 'unidade' and l.registro_id = a.unidade_id
-          and ((l.campo = 'status' and l.de = 'manutencao')
+          and ((l.campo = 'status' and (l.de = 'manutencao' or l.para = 'baixada'))
             or (a.gravidade = 'continua_em_uso' and l.campo = 'avaria_em_uso' and l.de = 'true'))
           and l.criado_em > a.criado_em
           and l.criado_em < now() - make_interval(months => (select meses_fotos from privado.retencao)))

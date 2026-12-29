@@ -1,6 +1,6 @@
 -- M13+ · Baixa por peça e avaria com gravidade. Usa o seed.
 begin;
-select plan(62);
+select plan(68);
 
 -- Fixture: tipo e unidades na obra do seed --------------------------------------------
 insert into public.tipo_ferramenta (id, obra_id, nome, icone, prefixo, valor_reposicao) values
@@ -331,6 +331,28 @@ update public.avaria set criado_em = now() - interval '10 years' where foto_path
 update public.alteracao set criado_em = now() - interval '9 years' where registro_id = 'd2000000-0000-4000-8000-000000000005' and campo = 'avaria_em_uso' and de = 'true';
 select ok(exists (select 1 from public.fotos_vencidas(500) f where f like '%000000000005.jpg'), 'foto de avaria resolvida há muito tempo vence');
 select ok(not exists (select 1 from public.fotos_vencidas(500) f where f like '%000000000007.jpg'), 'foto de avaria ainda aberta não vence');
+
+-- Baixa por engano: reativar devolve também a marca de avaria (TF-03).
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+select lives_ok($q$ select public.registrar_avaria('a0000000-0000-4000-8000-000000000001', 'd2000000-0000-4000-8000-000000000003', 'desgaste'::public.motivo_avaria, null,
+       'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000014.jpg', 'continua_em_uso'::public.gravidade_avaria) $q$, 'marca a peça antes da baixa');
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+select lives_ok($q$ select public.registrar_baixa('a0000000-0000-4000-8000-000000000001', 'd2000000-0000-4000-8000-000000000003', 'venda'::public.motivo_baixa, null) $q$,
+  'dá baixa por engano na peça marcada');
+select lives_ok($q$ select public.reativar_unidade('a0000000-0000-4000-8000-000000000001', 'd2000000-0000-4000-8000-000000000003') $q$, 'reativa');
+select is((select avaria_em_uso from public.unidade where id = 'd2000000-0000-4000-8000-000000000003'), true, 'reativar devolve a marca de avaria');
+reset role;
+update public.avaria set criado_em = now() - interval '10 years' where foto_path = 'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000014.jpg';
+update public.alteracao set criado_em = now() - interval '9 years' where registro_id = 'd2000000-0000-4000-8000-000000000003';
+select ok(not exists (select 1 from public.fotos_vencidas(500) f where f = 'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000014.jpg'),
+  'foto não vence enquanto a marca reativada está aberta');
+-- Avaria que tirou de uso, devolução estornada e baixa de peça livre: a foto vence pela baixa.
+insert into public.alteracao (obra_id, tabela, registro_id, campo, de, para, criado_em)
+  values ('a0000000-0000-4000-8000-000000000001', 'unidade', 'd2000000-0000-4000-8000-000000000009', 'status', 'livre', 'baixada', now() - interval '9 years');
+update public.avaria set criado_em = now() - interval '10 years' where foto_path like '%000000000013.jpg';
+select ok(exists (select 1 from public.fotos_vencidas(500) f where f like '%000000000013.jpg'),
+  'foto vence contando da baixa');
 
 select * from finish();
 rollback;

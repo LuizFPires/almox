@@ -22,6 +22,11 @@ const COR = {
 const LINK =
   'flex min-h-toque items-center justify-center rounded-botao border border-borda bg-cartao px-4 text-[15px] font-bold'
 
+type Executar = (
+  acao: (estado: EstadoPeca, form: FormData) => Promise<EstadoPeca>,
+  form: FormData,
+) => Promise<void>
+
 function situacao(u: UnidadeFicha) {
   return `${STATUS[u.status]}${u.avariadaEmUso ? ' · com avaria' : ''}`
 }
@@ -38,6 +43,21 @@ export function UnidadesFerramenta({
   // Guarda a última peça para o conteúdo não sumir enquanto a gaveta desce.
   const [ultima, setUltima] = useState<string | null>(null)
   const peca = unidades.find((u) => u.id === ultima)
+  const [enviando, setEnviando] = useState(false)
+  const [erro, setErro] = useState<string | undefined>()
+
+  /** Trava a gaveta durante o envio; fecha se deu certo, senão mostra o motivo nela. */
+  const executar: Executar = async (acao, form) => {
+    setErro(undefined)
+    setEnviando(true)
+    try {
+      const r = await acao({}, form)
+      if (r.ok) setAberta(null)
+      else setErro(r.erro)
+    } finally {
+      setEnviando(false)
+    }
+  }
 
   return (
     <>
@@ -50,6 +70,7 @@ export function UnidadesFerramenta({
               type="button"
               aria-haspopup="dialog"
               onClick={() => {
+                setErro(undefined)
                 setUltima(u.id)
                 setAberta(u.id)
               }}
@@ -62,6 +83,7 @@ export function UnidadesFerramenta({
       </Cartao>
       <GavetaInferior
         aberta={aberta !== null}
+        bloqueada={enviando}
         onFechar={() => setAberta(null)}
         titulo={peca ? `Peça ${peca.codigo}` : 'Peça'}
       >
@@ -72,8 +94,11 @@ export function UnidadesFerramenta({
             tipoId={tipoId}
             peca={peca}
             fechar={() => setAberta(null)}
+            executar={executar}
+            enviando={enviando}
           />
         )}
+        <ErroFormulario mensagem={erro} />
       </GavetaInferior>
     </>
   )
@@ -83,10 +108,14 @@ function AcoesPeca({
   tipoId,
   peca,
   fechar,
+  executar,
+  enviando,
 }: {
   tipoId: string
   peca: UnidadeFicha
   fechar(): void
+  executar: Executar
+  enviando: boolean
 }) {
   const [dandoBaixa, setDandoBaixa] = useState(false)
   const ids = (
@@ -98,7 +127,12 @@ function AcoesPeca({
 
   return (
     <>
-      <CabecalhoGaveta rotulo={situacao(peca)} nome={peca.codigo} onFechar={fechar} />
+      <CabecalhoGaveta
+        rotulo={situacao(peca)}
+        nome={peca.codigo}
+        onFechar={fechar}
+        desativado={enviando}
+      />
       {peca.status === 'baixada' && (
         <>
           <p className="text-[15px]">
@@ -111,7 +145,12 @@ function AcoesPeca({
               'Baixa dada na manutenção.'
             )}
           </p>
-          <FormSimples acao={reativar} rotulo="Reativar" andamento="Reativando…" fechar={fechar}>
+          <FormSimples
+            acao={reativar}
+            rotulo="Reativar"
+            andamento="Reativando…"
+            executar={executar}
+          >
             {ids}
             <p className="text-sm text-texto-2">
               Deu baixa por engano? A peça volta ao estoque como livre.
@@ -143,7 +182,7 @@ function AcoesPeca({
               acao={resolverAvaria}
               rotulo="Avaria resolvida"
               andamento="Salvando…"
-              fechar={fechar}
+              executar={executar}
             >
               {ids}
             </FormSimples>
@@ -160,7 +199,7 @@ function AcoesPeca({
         </>
       )}
       {peca.status === 'livre' && dandoBaixa && (
-        <FormBaixa fechar={fechar} cancelar={() => setDandoBaixa(false)}>
+        <FormBaixa executar={executar} cancelar={() => setDandoBaixa(false)}>
           {ids}
         </FormBaixa>
       )}
@@ -177,36 +216,26 @@ function AcoesPeca({
   )
 }
 
-/** Fecha a gaveta quando a ação dá certo. */
-function useAcaoPeca(
-  acao: (estado: EstadoPeca, form: FormData) => Promise<EstadoPeca>,
-  fechar: () => void,
-) {
-  return useActionState(async (estado: EstadoPeca, form: FormData) => {
-    const r = await acao(estado, form)
-    if (r.ok) fechar()
-    return r
-  }, {})
-}
-
 function FormSimples({
   acao,
   rotulo,
   andamento,
-  fechar,
+  executar,
   children,
 }: {
   acao: (estado: EstadoPeca, form: FormData) => Promise<EstadoPeca>
   rotulo: string
   andamento: string
-  fechar(): void
+  executar: Executar
   children: React.ReactNode
 }) {
-  const [estado, enviar, salvando] = useAcaoPeca(acao, fechar)
+  const [, enviar, salvando] = useActionState(
+    (_: null, form: FormData) => executar(acao, form).then(() => null),
+    null,
+  )
   return (
     <form action={enviar} className="flex flex-col gap-2">
       {children}
-      <ErroFormulario mensagem={estado.erro} />
       <Botao type="submit" variante="sucesso" larguraTotal disabled={salvando}>
         {salvando ? andamento : rotulo}
       </Botao>
@@ -215,15 +244,18 @@ function FormSimples({
 }
 
 function FormBaixa({
-  fechar,
+  executar,
   cancelar,
   children,
 }: {
-  fechar(): void
+  executar: Executar
   cancelar(): void
   children: React.ReactNode
 }) {
-  const [estado, enviar, salvando] = useAcaoPeca(darBaixa, fechar)
+  const [, enviar, salvando] = useActionState(
+    (_: null, form: FormData) => executar(darBaixa, form).then(() => null),
+    null,
+  )
   const [motivo, setMotivo] = useState<string | null>(null)
   const [detalhes, setDetalhes] = useState('')
   return (
@@ -268,7 +300,6 @@ function FormBaixa({
       <p className="text-sm text-texto-2">
         A peça sai do estoque da obra. O histórico dela continua guardado.
       </p>
-      <ErroFormulario mensagem={estado.erro} />
       <Botao type="submit" variante="perigo" larguraTotal disabled={!motivo || salvando}>
         {salvando ? 'Dando baixa…' : motivo ? 'Confirmar baixa' : 'Escolha o motivo'}
       </Botao>

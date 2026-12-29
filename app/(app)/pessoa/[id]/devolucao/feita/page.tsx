@@ -23,16 +23,24 @@ export default async function PaginaDevolucaoFeita({
   const devolucao = mov && UUID.test(mov) ? await buscarDevolucao(obraAtual.id, mov) : null
   if (!devolucao) notFound()
 
-  const porTipo = new Map<string, { icone: string; codigos: string[]; avariadas: number }>()
+  const porTipo = new Map<
+    string,
+    { icone: string; codigos: string[]; manutencao: number; continuam: number }
+  >()
+  const continuam = new Set(
+    devolucao.avarias.filter((a) => a.gravidade === 'continua_em_uso').map((a) => a.unidade_id),
+  )
   for (const item of devolucao.itens) {
     const nome = item.unidade?.tipo?.nome ?? ''
     const g = porTipo.get(nome) ?? {
       icone: item.unidade?.tipo?.icone ?? '',
       codigos: [],
-      avariadas: 0,
+      manutencao: 0,
+      continuam: 0,
     }
     g.codigos.push(item.unidade?.codigo ?? '')
-    if (item.avariada) g.avariadas++
+    if (continuam.has(item.unidade_id)) g.continuam++
+    else if (item.avariada) g.manutencao++
     porTipo.set(nome, g)
   }
 
@@ -61,8 +69,12 @@ export default async function PaginaDevolucaoFeita({
                   {[...g.codigos].sort(compararCodigos).join(', ')}
                 </span>
               </span>
-              <span className={`text-[13px] ${g.avariadas > 0 ? 'text-erro' : 'text-sucesso'}`}>
-                {statusDevolvido(g.codigos.length, g.avariadas)}
+              <span
+                className={`text-[13px] ${
+                  g.manutencao > 0 ? 'text-erro' : g.continuam > 0 ? 'text-aviso' : 'text-sucesso'
+                }`}
+              >
+                {statusDevolvido(g.codigos.length, g.manutencao, g.continuam)}
               </span>
             </span>
           </li>

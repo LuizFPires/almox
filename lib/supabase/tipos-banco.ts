@@ -108,9 +108,10 @@ export type Database = {
           detalhes: string | null
           foto_apagada_em: string | null
           foto_path: string
+          gravidade: Database['public']['Enums']['gravidade_avaria']
           id: string
           motivo: Database['public']['Enums']['motivo_avaria']
-          movimento_id: string
+          movimento_id: string | null
           obra_id: string
           unidade_id: string
           valor_indenizacao: number | null
@@ -121,9 +122,10 @@ export type Database = {
           detalhes?: string | null
           foto_apagada_em?: string | null
           foto_path: string
+          gravidade?: Database['public']['Enums']['gravidade_avaria']
           id?: string
           motivo: Database['public']['Enums']['motivo_avaria']
-          movimento_id: string
+          movimento_id?: string | null
           obra_id: string
           unidade_id: string
           valor_indenizacao?: number | null
@@ -133,9 +135,10 @@ export type Database = {
           detalhes?: string | null
           foto_apagada_em?: string | null
           foto_path?: string
+          gravidade?: Database['public']['Enums']['gravidade_avaria']
           id?: string
           motivo?: Database['public']['Enums']['motivo_avaria']
-          movimento_id?: string
+          movimento_id?: string | null
           obra_id?: string
           unidade_id?: string
           valor_indenizacao?: number | null
@@ -247,6 +250,68 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'desconto'
             referencedColumns: ['id', 'obra_id']
+          },
+        ]
+      }
+      baixa: {
+        Row: {
+          avaria_em_uso_antes: boolean
+          criada_em: string
+          detalhes: string | null
+          id: string
+          motivo: Database['public']['Enums']['motivo_baixa']
+          obra_id: string
+          reativada_em: string | null
+          reativada_por: string | null
+          unidade_id: string
+          usuario_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          avaria_em_uso_antes?: boolean
+          criada_em?: string
+          detalhes?: string | null
+          id?: string
+          motivo: Database['public']['Enums']['motivo_baixa']
+          obra_id: string
+          reativada_em?: string | null
+          reativada_por?: string | null
+          unidade_id: string
+          usuario_id: string
+        }
+        Update: {
+          avaria_em_uso_antes?: boolean
+          criada_em?: string
+          detalhes?: string | null
+          id?: string
+          motivo?: Database['public']['Enums']['motivo_baixa']
+          obra_id?: string
+          reativada_em?: string | null
+          reativada_por?: string | null
+          unidade_id?: string
+          usuario_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'baixa_reativada_por_fkey'
+            columns: ['reativada_por']
+            isOneToOne: false
+            referencedRelation: 'usuario'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'baixa_unidade_id_obra_id_fkey'
+            columns: ['unidade_id', 'obra_id']
+            isOneToOne: false
+            referencedRelation: 'unidade'
+            referencedColumns: ['id', 'obra_id']
+          },
+          {
+            foreignKeyName: 'baixa_usuario_id_fkey'
+            columns: ['usuario_id']
+            isOneToOne: false
+            referencedRelation: 'usuario'
+            referencedColumns: ['id']
           },
         ]
       }
@@ -1003,6 +1068,7 @@ export type Database = {
       }
       movimento_item: {
         Row: {
+          avaria_em_uso_antes: boolean
           avariada: boolean
           movimento_id: string
           obra_id: string
@@ -1011,6 +1077,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          avaria_em_uso_antes?: boolean
           avariada?: boolean
           movimento_id: string
           obra_id: string
@@ -1018,6 +1085,7 @@ export type Database = {
           unidade_id: string
         }
         Update: {
+          avaria_em_uso_antes?: boolean
           avariada?: boolean
           movimento_id?: string
           obra_id?: string
@@ -1617,6 +1685,7 @@ export type Database = {
       }
       unidade: {
         Row: {
+          avaria_em_uso: boolean
           codigo: string
           criado_em: string
           id: string
@@ -1626,6 +1695,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          avaria_em_uso?: boolean
           codigo: string
           criado_em?: string
           id?: string
@@ -1634,6 +1704,7 @@ export type Database = {
           tipo_id: string
         }
         Update: {
+          avaria_em_uso?: boolean
           codigo?: string
           criado_em?: string
           id?: string
@@ -1987,6 +2058,27 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      reativar_unidade: { Args: { p_obra: string; p_unidade: string }; Returns: undefined }
+      registrar_avaria: {
+        Args: {
+          p_detalhes: string
+          p_foto: string
+          p_gravidade: Database['public']['Enums']['gravidade_avaria']
+          p_motivo: Database['public']['Enums']['motivo_avaria']
+          p_obra: string
+          p_unidade: string
+        }
+        Returns: string
+      }
+      registrar_baixa: {
+        Args: {
+          p_detalhes: string
+          p_motivo: Database['public']['Enums']['motivo_baixa']
+          p_obra: string
+          p_unidade: string
+        }
+        Returns: undefined
+      }
       registrar_contagem_material: {
         Args: { p_chave?: string; p_itens: Json; p_modo: string; p_obra: string; p_quando?: string }
         Returns: string
@@ -2041,6 +2133,7 @@ export type Database = {
         Returns: Json
       }
       remover_inscricao_push: { Args: { p_endpoint: string }; Returns: undefined }
+      resolver_avaria: { Args: { p_obra: string; p_unidade: string }; Returns: undefined }
       resumo_fechamento: { Args: { p_fechamento: string }; Returns: Json }
       resumo_material_periodo: {
         Args: { p_ate: string; p_de: string; p_obra: string }
@@ -2095,8 +2188,11 @@ export type Database = {
     }
     Enums: {
       canal_envio: 'email' | 'push'
+      gravidade_avaria: 'tira_de_uso' | 'continua_em_uso'
       linguagem_impressora: 'ZPL' | 'TSPL'
       motivo_avaria: 'quebrada' | 'cabo_rompido' | 'nao_liga' | 'desgaste' | 'peca_faltando'
+      motivo_baixa:
+        'devolucao_proprietario' | 'fim_locacao' | 'perda_roubo' | 'venda' | 'sucata' | 'outro'
       perfil: 'engenheiro' | 'almoxarife' | 'consulta'
       status_aviso: 'enviado' | 'cancelado' | 'confirmado'
       status_desconto: 'aberto' | 'cancelado' | 'confirmado'
@@ -2231,8 +2327,17 @@ export const Constants = {
   public: {
     Enums: {
       canal_envio: ['email', 'push'],
+      gravidade_avaria: ['tira_de_uso', 'continua_em_uso'],
       linguagem_impressora: ['ZPL', 'TSPL'],
       motivo_avaria: ['quebrada', 'cabo_rompido', 'nao_liga', 'desgaste', 'peca_faltando'],
+      motivo_baixa: [
+        'devolucao_proprietario',
+        'fim_locacao',
+        'perda_roubo',
+        'venda',
+        'sucata',
+        'outro',
+      ],
       perfil: ['engenheiro', 'almoxarife', 'consulta'],
       status_aviso: ['enviado', 'cancelado', 'confirmado'],
       status_desconto: ['aberto', 'cancelado', 'confirmado'],

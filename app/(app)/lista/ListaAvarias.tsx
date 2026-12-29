@@ -57,7 +57,8 @@ export function ListaAvarias({ grupos, agora }: Props) {
                 {a.detalhes && <span className="text-[13px]">“{a.detalhes}”</span>}
                 {a.quando && (
                   <span className="text-xs text-texto-2">
-                    devolvida {textoDesde(a.quando, momento).replace(/^desde /, '')}
+                    {a.devolvidaPor ? 'devolvida' : 'registrada'}{' '}
+                    {textoDesde(a.quando, momento).replace(/^desde /, '')}
                   </span>
                 )}
               </span>

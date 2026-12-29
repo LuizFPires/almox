@@ -104,7 +104,7 @@ Estas regras são invariantes: nenhuma tela ou API pode violá-las.
 | **RN-06** | O que foi retirado **sem QR** pode ser devolvido **sem QR**. O que foi retirado **com QR** só volta **com QR**. A marca de origem fica em cada unidade. |
 | **RN-07** | A quantidade é informada por **toques no ícone** (cada toque soma 1, com botão − para corrigir), limitada às unidades livres. |
 | **RN-08** | Como as ferramentas não têm QR, o sistema **escolhe as unidades automaticamente**: na retirada, as livres em ordem de código; na devolução, as mais antigas com a pessoa primeiro. |
-| **RN-09** | Na devolução, o almoxarife informa **quantas voltaram avariadas**. Cada avaria exige **foto + motivo** (quebrada, cabo rompido, não liga, desgaste, peça faltando). A unidade avariada vai para **manutenção** e sai do estoque livre. |
+| **RN-09** | Na devolução, o almoxarife informa **quantas voltaram avariadas**. Cada avaria exige **foto + motivo** (quebrada, cabo rompido, não liga, desgaste, peça faltando). O almoxarife diz se a avaria **tira de uso** (a unidade vai para **manutenção** e sai do estoque livre) ou se a peça **continua em uso** (volta a livre, só marcada "com avaria"). O engenheiro também registra avaria fora da devolução, na ficha da ferramenta; peça que está com alguém só aceita "continua em uso". A marca sai quando a avaria é resolvida, ou quando a peça vai para manutenção ou tem baixa. |
 | **RN-10** | Tipos marcados como **alto valor** exigem atenção extra na retirada (aviso visual na revisão). |
 | **RN-11** | Toda retirada exige a confirmação "Conferi pessoalmente: é o Fulano que está pegando" antes de concluir. |
 | **RN-12** | O **fechamento do dia** é um relatório: quem devolveu tudo e quem ainda está com ferramenta. **Não dá baixa em nada.** O que não voltou vira pendência e aparece em vermelho ("desde ontem") no app e na TV. |
@@ -114,6 +114,7 @@ Estas regras são invariantes: nenhuma tela ou API pode violá-las.
 | **RN-16** | O valor de reposição é cadastrado **por tipo de ferramenta, por unidade**, apenas pelo engenheiro. O aviso usa o valor vigente no momento do encerramento do dia. |
 | **RN-17** | O QR do capacete contém **apenas um token opaco** (sem nome, CPF ou dados). Lido fora do app, não revela nada. |
 | **RN-18** | Todo movimento registra: pessoa, usuário que lançou, data/hora, via (QR/manual), itens e quantidades. **Movimentos não são apagados nem editados**; correções são feitas por novo movimento de estorno, com motivo. Exceção só para materiais: o engenheiro edita ou apaga o lançamento, e cada edição fica gravada como versão (F-16). |
+| **RN-19** | **Baixa por peça:** só o engenheiro, só em peça **livre** (ou em manutenção), com motivo (devolvida ao proprietário, fim de locação, perda/roubo, venda, sucata, outro). A peça sai de todos os totais da obra; o histórico fica. **Reativar** desfaz e devolve a marca de avaria, se havia. Não existe baixa geral nem por empresa. |
 
 ## 7. Funcionalidades
 
@@ -151,7 +152,7 @@ Estas regras são invariantes: nenhuma tela ou API pode violá-las.
 - Peças agrupadas por tipo ("Com ele: 2").
 - Contador "Devolvendo" (toque no ícone soma 1; botão −; "Devolveu tudo").
 - Contador "Avariadas", de 0 até a quantidade devolvida.
-- Havendo avariada: **foto obrigatória** (câmera) + motivo.
+- Havendo avariada: **foto obrigatória** (câmera) + motivo + "Tira de uso" ou "Continua em uso" (RN-09).
 - Rodapé: "Fica com ele: Pá ×1".
 - Sem QR: lista só os itens retirados sem QR (RN-06).
 
@@ -166,7 +167,7 @@ Estas regras são invariantes: nenhuma tela ou API pode violá-las.
 
 **F-09 — Estoque**
 - Totais: na obra, livres, no canteiro, manutenção.
-- Por tipo: livres/total, barra colorida (verde livre, amarelo canteiro, vermelho manutenção); um toque mostra com quem está cada unidade.
+- Por tipo: livres/total, barra colorida (verde livre, amarelo canteiro, vermelho manutenção); um toque mostra com quem está cada unidade. Peça que continua em uso com avaria leva o selo "com avaria"; peça com baixa não conta.
 
 **F-10 — Fechamento do dia**
 - Contadores: pessoas ainda com ferramenta / pessoas que devolveram tudo hoje.
@@ -177,7 +178,7 @@ Estas regras são invariantes: nenhuma tela ou API pode violá-las.
 
 **F-11 — Cadastros (só o engenheiro)**
 - **Pessoas:** nome completo, nome no capacete (sugere o primeiro nome, editável), função, empresa e matrícula automática. Ao salvar, gera o token e **imprime o adesivo**. Reimprimir com 1 a 5 cópias. Inativar (sem apagar).
-- **Ferramentas:** tipo, quantidade (adiciona unidades), **valor de reposição (R$/un)**, alto valor. Lista com unidades e valor.
+- **Ferramentas:** tipo, quantidade (adiciona unidades), **valor de reposição (R$/un)**, alto valor. Lista com unidades e valor. Na ficha, tocar numa peça abre **Registrar avaria**, **Avaria resolvida**, **Dar baixa** e **Reativar** (RN-09, RN-19).
 - **Empresas:** nome, tipo (própria/empreiteira), **dono (nome + e-mail)**, **encarregado (pessoa da empresa + e-mail)**, data da próxima medição. Alerta de e-mail faltando.
 - **Impressora:** escolher a impressora de etiquetas da rede da obra, ver o rolo e imprimir teste.
 
@@ -247,11 +248,12 @@ Saldo atual de cada material da obra (cimento, areia, brita, arame…), como um 
 | `usuario` | id (auth), nome, email |
 | `usuario_obra` | usuario_id, obra_id, perfil (`engenheiro`/`almoxarife`/`consulta`), empresa_id (opcional: consulta de empreiteira) — perfil vale por obra |
 | `tipo_ferramenta` | id, obra_id, nome, icone, valor_reposicao (centavos), alto_valor |
-| `unidade` | id, tipo_id, codigo (interno, ex. `PA-05`), status (`livre`/`em_uso`/`manutencao`/`baixada`) |
+| `unidade` | id, tipo_id, codigo (interno, ex. `PA-05`), status (`livre`/`em_uso`/`manutencao`/`baixada`), avaria_em_uso (bool) |
 | `posse` | unidade_id, pessoa_id, desde, via (`qr`/`manual`), movimento_retirada_id (registro vivo do que está com quem) |
 | `movimento` | id, tipo (`retirada`/`devolucao`/`estorno`), pessoa_id, usuario_id, via, criado_em, conferido (bool), obs |
-| `movimento_item` | movimento_id, unidade_id, avariada (bool) |
-| `avaria` | id, unidade_id, movimento_id, motivo, foto_path, criado_em |
+| `movimento_item` | movimento_id, unidade_id, avariada (bool), avaria_em_uso_antes (bool, para o estorno) |
+| `avaria` | id, unidade_id, movimento_id (vazio = fora da devolução), motivo, gravidade (`tira_de_uso`/`continua_em_uso`), foto_path, criado_em |
+| `baixa` | id, unidade_id, motivo, detalhes, usuario_id, criada_em, reativada_em, reativada_por (no máximo uma aberta por peça) |
 | `ocorrencia` | id, tipo (`capacete_trocado`), pessoa_id (dono do capacete), usuario_id, criado_em |
 | `fechamento_dia` | id, obra_id, data, encerrado_por, encerrado_em, automatico |
 | `aviso` | id, fechamento_id, empresa_id, total, status (`enviado`/`cancelado`/`confirmado`), itens (json), enviado_em |

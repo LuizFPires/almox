@@ -5,6 +5,8 @@ export type UnidadeEstoque = {
   id: string
   codigo: string
   status: 'livre' | 'em_uso' | 'manutencao' | 'baixada'
+  /** Tem avaria aberta que não tira de uso (a peça segue operando, só marcada). */
+  avariadaEmUso?: boolean
 }
 
 export type PosseVisivel = { unidadeId: string; pessoa: string; desde: string }
@@ -12,7 +14,16 @@ export type PosseVisivel = { unidadeId: string; pessoa: string; desde: string }
 export type TipoEstoque = { id: string; nome: string; icone: string; unidades: UnidadeEstoque[] }
 
 export type LinhaComQuem =
-  | { tipo: 'pessoa'; codigo: string; pessoa: string; desde: string; pendente: boolean }
+  | {
+      tipo: 'pessoa'
+      codigo: string
+      pessoa: string
+      desde: string
+      pendente: boolean
+      avariadaEmUso: boolean
+    }
+  /** Está no almoxarifado, pode sair, mas tem avaria anotada. */
+  | { tipo: 'livre_avariada'; codigo: string }
   | { tipo: 'manutencao'; codigo: string }
 
 export type ResumoTipo = {
@@ -23,9 +34,16 @@ export type ResumoTipo = {
   livres: number
   noCanteiro: number
   manutencao: number
+  /** Peças que continuam em uso mas estão marcadas com avaria. */
+  avariadasEmUso: number
   /** Em uso com pessoas que este usuário não vê (consulta de empreiteira). */
   comOutrasEmpresas: number
   linhas: LinhaComQuem[]
+}
+
+/** Peças que ainda são da obra: a que teve baixa não conta em total nenhum. */
+export function unidadesAtivas<T extends { status: string }>(unidades: T[]): T[] {
+  return unidades.filter((u) => u.status !== 'baixada')
 }
 
 /**
@@ -42,7 +60,7 @@ export function resumirEstoque(
 } {
   const porUnidade = new Map(posses.map((p) => [p.unidadeId, p]))
   const resumos = tipos.map((t): ResumoTipo => {
-    const ativas = t.unidades.filter((u) => u.status !== 'baixada')
+    const ativas = unidadesAtivas(t.unidades)
     const emUso = ativas.filter((u) => u.status === 'em_uso')
     const linhas: LinhaComQuem[] = []
     let comOutras = 0
@@ -55,10 +73,16 @@ export function resumirEstoque(
           pessoa: p.pessoa,
           desde: p.desde,
           pendente: ehPendencia(p.desde, agora),
+          avariadaEmUso: u.avariadaEmUso === true,
         })
       } else {
         comOutras++
       }
+    }
+    for (const u of ativas
+      .filter((x) => x.status === 'livre' && x.avariadaEmUso === true)
+      .sort((a, b) => compararCodigos(a.codigo, b.codigo))) {
+      linhas.push({ tipo: 'livre_avariada', codigo: u.codigo })
     }
     for (const u of ativas
       .filter((x) => x.status === 'manutencao')
@@ -73,6 +97,7 @@ export function resumirEstoque(
       livres: ativas.filter((u) => u.status === 'livre').length,
       noCanteiro: emUso.length,
       manutencao: ativas.filter((u) => u.status === 'manutencao').length,
+      avariadasEmUso: ativas.filter((u) => u.avariadaEmUso === true).length,
       comOutrasEmpresas: comOutras,
       linhas,
     }
@@ -89,7 +114,7 @@ export function resumirEstoque(
   }
 }
 
-/** "2 no canteiro · 1 manutenção · toque para ver com quem". */
+/** "2 no canteiro · 1 manutenção · 1 com avaria · toque para ver com quem". */
 export function subtituloTipo(r: ResumoTipo): string {
-  return `${r.noCanteiro} no canteiro${r.manutencao ? ` · ${r.manutencao} manutenção` : ''} · toque para ver com quem`
+  return `${r.noCanteiro} no canteiro${r.manutencao ? ` · ${r.manutencao} manutenção` : ''}${r.avariadasEmUso ? ` · ${r.avariadasEmUso} com avaria` : ''} · toque para ver com quem`
 }

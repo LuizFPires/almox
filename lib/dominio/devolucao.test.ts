@@ -65,6 +65,15 @@ describe('devolução', () => {
     expect(statusDevolvido(3, 1)).toBe('2 em ordem · 1 para manutenção')
   })
 
+  it('status na tela de sucesso quando a avaria não tira a peça de uso', () => {
+    expect(statusDevolvido(1, 0, 1)).toBe('avariada · continua em uso')
+    expect(statusDevolvido(2, 0, 2)).toBe('avariadas · continuam em uso')
+    expect(statusDevolvido(3, 1, 1)).toBe(
+      '1 em ordem · 1 para manutenção · 1 com avaria, continua em uso',
+    )
+    expect(statusDevolvido(3, 0, 2)).toBe('1 em ordem · 2 com avaria, continuam em uso')
+  })
+
   it('rótulos dos motivos', () => {
     expect(rotuloMotivo('cabo_rompido')).toBe('Cabo rompido')
     expect(rotuloMotivo('nao_liga')).toBe('Não liga')

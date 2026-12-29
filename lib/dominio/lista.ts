@@ -152,20 +152,29 @@ export type AvariaLista = {
   valor?: number | null
 }
 
+/** Grupo das avarias registradas na ficha da ferramenta, sem ninguém devolvendo. */
+const FORA_DA_DEVOLUCAO = 'Fora da devolução'
+
 /**
  * Aba "Avarias": peças em manutenção agrupadas por quem devolveu (ordem alfabética), a mais
- * recente primeiro. Peça sem avaria visível (outra empresa, para a consulta) fica de fora.
+ * recente primeiro. As registradas fora da devolução (sem pessoa) vêm num grupo no fim. Peça
+ * sem avaria visível (outra empresa, para a consulta) fica de fora.
  */
 export function avariasPorPessoa(pecas: AvariaLista[]) {
   const grupos = new Map<string, AvariaLista[]>()
   for (const p of pecas) {
-    if (!p.devolvidaPor) continue
-    grupos.set(p.devolvidaPor, [...(grupos.get(p.devolvidaPor) ?? []), p])
+    const grupo = p.devolvidaPor ?? (p.avariaId ? FORA_DA_DEVOLUCAO : null)
+    if (!grupo) continue
+    grupos.set(grupo, [...(grupos.get(grupo) ?? []), p])
   }
   return [...grupos]
     .map(([pessoa, itens]) => ({
       pessoa,
       itens: itens.sort((a, b) => (b.quando ?? '').localeCompare(a.quando ?? '')),
     }))
-    .sort((a, b) => a.pessoa.localeCompare(b.pessoa, 'pt-BR'))
+    .sort(
+      (a, b) =>
+        Number(a.pessoa === FORA_DA_DEVOLUCAO) - Number(b.pessoa === FORA_DA_DEVOLUCAO) ||
+        a.pessoa.localeCompare(b.pessoa, 'pt-BR'),
+    )
 }

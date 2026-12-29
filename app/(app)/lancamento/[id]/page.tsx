@@ -25,12 +25,16 @@ export default async function PaginaLancamento({ params }: PageProps<'/lancament
   if (!dados) notFound()
   const { lancamento: l, estorno, fotos } = dados
 
-  const porTipo = new Map<string, { codigos: string[]; avariadas: number }>()
+  const emUso = new Set(
+    fotos.filter((f) => f.gravidade === 'continua_em_uso').map((f) => f.unidade_id),
+  )
+  const porTipo = new Map<string, { codigos: string[]; manutencao: number; continuam: number }>()
   for (const item of l.itens) {
     const nome = item.unidade?.tipo?.nome ?? ''
-    const g = porTipo.get(nome) ?? { codigos: [], avariadas: 0 }
+    const g = porTipo.get(nome) ?? { codigos: [], manutencao: 0, continuam: 0 }
     g.codigos.push(item.unidade?.codigo ?? '')
-    if (item.avariada) g.avariadas++
+    if (emUso.has(item.unidade_id)) g.continuam++
+    else if (item.avariada) g.manutencao++
     porTipo.set(nome, g)
   }
   const codigoDe = new Map(l.itens.map((i) => [i.unidade_id, i.unidade?.codigo ?? '']))
@@ -68,9 +72,14 @@ export default async function PaginaLancamento({ params }: PageProps<'/lancament
                   {[...g.codigos].sort(compararCodigos).join(', ')}
                 </span>
               </span>
-              {g.avariadas > 0 && (
+              {g.manutencao > 0 && (
                 <span className="text-[13px] font-semibold text-erro">
-                  {g.avariadas} avariada{g.avariadas > 1 ? 's' : ''} · manutenção
+                  {g.manutencao} avariada{g.manutencao > 1 ? 's' : ''} · manutenção
+                </span>
+              )}
+              {g.continuam > 0 && (
+                <span className="text-[13px] font-semibold text-aviso">
+                  {g.continuam} com avaria · {g.continuam > 1 ? 'continuam' : 'continua'} em uso
                 </span>
               )}
             </li>

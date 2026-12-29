@@ -6,7 +6,7 @@ import { Cartao } from '@/components/Cartao'
 import { IconeFerramenta } from '@/components/IconeFerramenta'
 import { ehIcone } from '@/components/icones-ferramenta'
 import { buscarAvaria } from '@/lib/dados/avaria'
-import { textoMensagemAvaria } from '@/lib/dominio/avaria'
+import { rotuloGravidade, textoMensagemAvaria } from '@/lib/dominio/avaria'
 import { rotuloMotivo } from '@/lib/dominio/devolucao'
 import { formatarData, formatarDataHora, formatarHora } from '@/lib/formatos/datas'
 import { formatarBRL } from '@/lib/formatos/moeda'
@@ -27,6 +27,7 @@ export default async function PaginaAvaria({ params }: PageProps<'/avaria/[id]'>
   const avaria = await buscarAvaria(obraAtual.id, id)
   if (!avaria) notFound()
 
+  const semCobranca = avaria.gravidade === 'continua_em_uso' && !avaria.ajustado
   const texto = textoMensagemAvaria({
     obra: obraAtual.nome,
     tipo: avaria.tipo,
@@ -36,7 +37,7 @@ export default async function PaginaAvaria({ params }: PageProps<'/avaria/[id]'>
     quando: avaria.quando,
     motivo: avaria.motivo,
     detalhes: avaria.detalhes,
-    centavos: avaria.valor,
+    centavos: semCobranca ? null : avaria.valor,
   })
 
   return (
@@ -83,14 +84,18 @@ export default async function PaginaAvaria({ params }: PageProps<'/avaria/[id]'>
             </div>
           </div>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[15px]">
+            <dt className="text-texto-2">Situação</dt>
+            <dd className="font-semibold">{rotuloGravidade(avaria.gravidade)}</dd>
             <dt className="text-texto-2">Devolvida por</dt>
             <dd className="font-semibold">
               {avaria.pessoa ? (
                 <Link href={`/pessoa/${avaria.pessoa.id}`} className="underline">
                   {avaria.pessoa.nome}
                 </Link>
-              ) : (
+              ) : avaria.movimentoId ? (
                 '—'
+              ) : (
+                'Registrada fora da devolução'
               )}
               {avaria.pessoa?.empresa && (
                 <span className="font-normal text-texto-2"> · {avaria.pessoa.empresa}</span>
@@ -100,12 +105,19 @@ export default async function PaginaAvaria({ params }: PageProps<'/avaria/[id]'>
             <dd className="font-semibold">
               {formatarData(avaria.quando)} às {formatarHora(avaria.quando)}
             </dd>
-            <dt className="text-texto-2">Lançamento</dt>
-            <dd>
-              <Link href={`/lancamento/${avaria.movimentoId}`} className="font-semibold underline">
-                Ver devolução
-              </Link>
-            </dd>
+            {avaria.movimentoId && (
+              <>
+                <dt className="text-texto-2">Lançamento</dt>
+                <dd>
+                  <Link
+                    href={`/lancamento/${avaria.movimentoId}`}
+                    className="font-semibold underline"
+                  >
+                    Ver devolução
+                  </Link>
+                </dd>
+              </>
+            )}
           </dl>
         </Cartao>
 
@@ -119,7 +131,9 @@ export default async function PaginaAvaria({ params }: PageProps<'/avaria/[id]'>
               ? `Ajustado${avaria.ajuste?.por ? ` por ${avaria.ajuste.por}` : ''}${
                   avaria.ajuste ? ` em ${formatarDataHora(avaria.ajuste.quando)}` : ''
                 } · reposição ${formatarBRL(avaria.valorReposicao)}`
-              : 'Valor de reposição da ferramenta'}
+              : semCobranca
+                ? 'Sem cobrança: a peça continua em uso'
+                : 'Valor de reposição da ferramenta'}
           </span>
           {obraAtual.perfil === 'engenheiro' && (
             <FormIndenizacao
@@ -128,6 +142,7 @@ export default async function PaginaAvaria({ params }: PageProps<'/avaria/[id]'>
               valor={avaria.valor}
               valorReposicao={avaria.valorReposicao}
               ajustado={avaria.ajustado}
+              continuaEmUso={avaria.gravidade === 'continua_em_uso'}
             />
           )}
         </Cartao>

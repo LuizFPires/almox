@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { textoMensagemAvaria, valorIndenizacao } from './avaria'
+import { rotuloGravidade, textoMensagemAvaria, valorIndenizacao } from './avaria'
+
+describe('rotuloGravidade', () => {
+  it('traduz a gravidade da avaria', () => {
+    expect(rotuloGravidade('tira_de_uso')).toBe('Tira de uso')
+    expect(rotuloGravidade('continua_em_uso')).toBe('Continua em uso')
+  })
+
+  it('devolve o próprio valor quando não conhece', () => {
+    expect(rotuloGravidade('xpto')).toBe('xpto')
+  })
+})
 
 describe('valorIndenizacao', () => {
   it('sem ajuste, vale a reposição', () => {
@@ -15,6 +26,18 @@ describe('valorIndenizacao', () => {
       ajustado: true,
     })
     expect(valorIndenizacao({ valorReposicao: 289000, valorIndenizacao: 0 }).centavos).toBe(0)
+  })
+
+  it('avaria que continua em uso não cobra a reposição, só o que o engenheiro ajustar', () => {
+    const a = { valorReposicao: 289000, gravidade: 'continua_em_uso' as const }
+    expect(valorIndenizacao({ ...a, valorIndenizacao: null })).toEqual({
+      centavos: 0,
+      ajustado: false,
+    })
+    expect(valorIndenizacao({ ...a, valorIndenizacao: 5000 })).toEqual({
+      centavos: 5000,
+      ajustado: true,
+    })
   })
 })
 
@@ -44,6 +67,10 @@ describe('textoMensagemAvaria', () => {
         'Valor da indenização: R$ 2.890,00',
       ].join('\n'),
     )
+  })
+
+  it('sem cobrança, não fala em indenização', () => {
+    expect(textoMensagemAvaria({ ...base, centavos: null })).not.toContain('indenização')
   })
 
   it('sem detalhes nem pessoa, não deixa linha vazia', () => {

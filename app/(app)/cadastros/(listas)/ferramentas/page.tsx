@@ -4,6 +4,7 @@ import { Cartao } from '@/components/Cartao'
 import { IconeFerramenta } from '@/components/IconeFerramenta'
 import { IconeInterface } from '@/components/IconeInterface'
 import { listarTipos } from '@/lib/dados/ferramentas'
+import { unidadesAtivas } from '@/lib/dominio/estoque'
 import { formatarBRL } from '@/lib/formatos/moeda'
 import { obterSessao } from '@/lib/sessao'
 
@@ -12,7 +13,7 @@ export const metadata: Metadata = { title: 'Ferramentas · Cadastros · Almox' }
 export default async function PaginaFerramentas() {
   const { obraAtual } = await obterSessao()
   const tipos = await listarTipos(obraAtual.id)
-  const totalUnidades = tipos.reduce((soma, t) => soma + t.unidades.length, 0)
+  const totalUnidades = tipos.reduce((soma, t) => soma + unidadesAtivas(t.unidades).length, 0)
 
   return (
     <>
@@ -51,7 +52,7 @@ export default async function PaginaFerramentas() {
                 )}
               </span>
               <span className="truncate text-[13px] text-texto-2">
-                {t.unidades.length} un. · {livres} livres · {emUso} em uso
+                {unidadesAtivas(t.unidades).length} un. · {livres} livres · {emUso} em uso
                 {manutencao > 0 && ` · ${manutencao} manutenção`}
               </span>
             </span>

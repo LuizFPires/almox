@@ -86,13 +86,27 @@ export function textoRegistrar(total: number, faltaFoto: boolean): string {
   return `Registrar devolução (${total} ${total === 1 ? 'item' : 'itens'})`
 }
 
-/** Linha da tela de sucesso. */
-export function statusDevolvido(quantidade: number, avariadas: number): string {
-  if (avariadas === 0) return 'de volta ao almoxarifado'
-  if (avariadas === quantidade) {
+/**
+ * Linha da tela de sucesso. `manutencao`: avariadas que saíram de uso; `continuam`: avariadas
+ * que voltaram ao estoque só marcadas.
+ */
+export function statusDevolvido(quantidade: number, manutencao: number, continuam = 0): string {
+  if (manutencao === 0 && continuam === 0) return 'de volta ao almoxarifado'
+  if (manutencao === quantidade) {
     return quantidade === 1 ? 'avariada · foi para manutenção' : 'avariadas · foram para manutenção'
   }
-  return `${quantidade - avariadas} em ordem · ${avariadas} para manutenção`
+  if (continuam === quantidade) {
+    return quantidade === 1 ? 'avariada · continua em uso' : 'avariadas · continuam em uso'
+  }
+  const emOrdem = quantidade - manutencao - continuam
+  return [
+    emOrdem > 0 && `${emOrdem} em ordem`,
+    manutencao > 0 && `${manutencao} para manutenção`,
+    continuam > 0 &&
+      `${continuam} com avaria, ${continuam === 1 ? 'continua' : 'continuam'} em uso`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** Carimbo gravado na foto da avaria: "Pá · 11/10/2026 14:32 · Ana (almoxarife)". */

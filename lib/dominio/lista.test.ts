@@ -150,6 +150,7 @@ describe('estoque', () => {
         pessoa: 'Raimundo Alves',
         desde: '2026-10-10T19:40:00Z',
         pendente: true,
+        avariadaEmUso: false,
       },
       { tipo: 'manutencao', codigo: 'MT-03' },
     ])
@@ -183,17 +184,18 @@ describe('aba Não devolvidas', () => {
 })
 
 describe('aba Avarias', () => {
+  const peca = (id: string, devolvidaPor: string | null, quando: string) => ({
+    id,
+    codigo: id,
+    tipo: 'Pá',
+    motivo: 'quebrada',
+    detalhes: null,
+    quando,
+    devolvidaPor,
+    foto: null,
+  })
+
   it('por quem devolveu, a mais recente primeiro; sem pessoa visível fica de fora', () => {
-    const peca = (id: string, devolvidaPor: string | null, quando: string) => ({
-      id,
-      codigo: id,
-      tipo: 'Pá',
-      motivo: 'quebrada',
-      detalhes: null,
-      quando,
-      devolvidaPor,
-      foto: null,
-    })
     const g = avariasPorPessoa([
       peca('PA-01', 'Wagner Pinto', '2026-10-10T10:00:00Z'),
       peca('PA-02', 'Valter Gomes', '2026-10-11T10:00:00Z'),
@@ -204,5 +206,13 @@ describe('aba Avarias', () => {
       ['Valter Gomes', ['PA-02']],
       ['Wagner Pinto', ['PA-03', 'PA-01']],
     ])
+  })
+
+  it('avaria registrada fora da devolução aparece num grupo próprio, no fim', () => {
+    const g = avariasPorPessoa([
+      { ...peca('PA-05', null, '2026-10-11T09:00:00Z'), avariaId: 'a1' },
+      peca('PA-01', 'Wagner Pinto', '2026-10-10T10:00:00Z'),
+    ])
+    expect(g.map((x) => x.pessoa)).toEqual(['Wagner Pinto', 'Fora da devolução'])
   })
 })

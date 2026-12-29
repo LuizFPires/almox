@@ -15,6 +15,15 @@ type Props = {
   agora: string
 }
 
+/** Peça que segue em uso, mas tem avaria anotada. */
+function SeloAvaria() {
+  return (
+    <span className="ml-1.5 rounded-full bg-aviso-claro px-2 py-0.5 text-[11px] font-bold text-aviso">
+      com avaria
+    </span>
+  )
+}
+
 /** Estoque por tipo (F-09): barra livre / no canteiro / manutenção e, ao tocar, com quem está. */
 export function TiposEstoque({ tipos, agora }: Props) {
   const [aberto, setAberto] = useState<string | null>(null)
@@ -101,6 +110,12 @@ export function TiposEstoque({ tipos, agora }: Props) {
                       <p key={l.codigo} className={l.pendente ? 'text-erro' : ''}>
                         <span className="font-mono text-[13px]">{l.codigo}</span> · {l.pessoa} ·{' '}
                         {textoDesde(l.desde, momento)}
+                        {l.avariadaEmUso && <SeloAvaria />}
+                      </p>
+                    ) : l.tipo === 'livre_avariada' ? (
+                      <p key={l.codigo}>
+                        <span className="font-mono text-[13px]">{l.codigo}</span> · no almoxarifado
+                        <SeloAvaria />
                       </p>
                     ) : (
                       <p key={l.codigo} className="text-erro">

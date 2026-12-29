@@ -2,13 +2,32 @@ import { formatarData, formatarHora } from '@/lib/formatos/datas'
 import { formatarBRL } from '@/lib/formatos/moeda'
 import { rotuloMotivo } from './devolucao'
 
-/** Indenização da avaria: o valor ajustado pelo engenheiro ou, sem ajuste, o de reposição. */
-export function valorIndenizacao(a: { valorReposicao: number; valorIndenizacao: number | null }): {
+/** Gravidade da avaria: tira a peça de uso (vai p/ manutenção) ou a peça continua em uso. */
+export const GRAVIDADES = [
+  { valor: 'tira_de_uso', rotulo: 'Tira de uso' },
+  { valor: 'continua_em_uso', rotulo: 'Continua em uso' },
+] as const
+
+export type GravidadeAvaria = (typeof GRAVIDADES)[number]['valor']
+
+export function rotuloGravidade(gravidade: string): string {
+  return GRAVIDADES.find((g) => g.valor === gravidade)?.rotulo ?? gravidade
+}
+
+/**
+ * Indenização da avaria: o valor ajustado pelo engenheiro ou, sem ajuste, o de reposição.
+ * Peça que continua em uso não precisa ser reposta: sem ajuste, não há cobrança.
+ */
+export function valorIndenizacao(a: {
+  valorReposicao: number
+  valorIndenizacao: number | null
+  gravidade?: GravidadeAvaria
+}): {
   centavos: number
   ajustado: boolean
 } {
   return a.valorIndenizacao === null
-    ? { centavos: a.valorReposicao, ajustado: false }
+    ? { centavos: a.gravidade === 'continua_em_uso' ? 0 : a.valorReposicao, ajustado: false }
     : { centavos: a.valorIndenizacao, ajustado: true }
 }
 
@@ -18,11 +37,12 @@ export type DadosMensagemAvaria = {
   codigo: string
   pessoa: string | null
   empresa: string | null
-  /** Quando a avaria foi registrada na devolução. */
+  /** Quando a avaria foi registrada. */
   quando: string
   motivo: string
   detalhes: string | null
-  centavos: number
+  /** null = sem cobrança (a linha do valor não sai). */
+  centavos: number | null
 }
 
 /**
@@ -38,7 +58,7 @@ export function textoMensagemAvaria(d: DadosMensagemAvaria): string {
     `Data: ${formatarData(d.quando)} às ${formatarHora(d.quando)}`,
     `Motivo: ${rotuloMotivo(d.motivo)}`,
     d.detalhes && `Detalhes: ${d.detalhes}`,
-    `Valor da indenização: ${formatarBRL(d.centavos)}`,
+    d.centavos !== null && `Valor da indenização: ${formatarBRL(d.centavos)}`,
   ]
     .filter(Boolean)
     .join('\n')

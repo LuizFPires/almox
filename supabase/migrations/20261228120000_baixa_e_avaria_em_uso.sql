@@ -48,3 +48,66 @@ create policy avaria_ler_avulsa on public.avaria for select to authenticated
 
 revoke all on public.baixa from anon;
 grant select on public.baixa to authenticated;
+
+-- RPC: dar baixa numa peça livre (só engenheiro). Sai do estoque da obra. ---------------
+create function public.registrar_baixa(
+  p_obra uuid, p_unidade uuid, p_motivo public.motivo_baixa, p_detalhes text
+) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v public.unidade;
+begin
+  if not privado.eh_engenheiro(p_obra) then
+    raise exception 'Só o engenheiro dá baixa.' using errcode = '42501';
+  end if;
+  select * into v from public.unidade where id = p_unidade and obra_id = p_obra for update;
+  if v.id is null then
+    raise exception 'Peça não encontrada.' using errcode = 'P0002';
+  end if;
+  if v.status <> 'livre' then
+    raise exception 'Só dá baixa em peça livre.' using errcode = 'P0002';
+  end if;
+  update public.unidade set status = 'baixada', avaria_em_uso = false where id = v.id;
+  insert into public.baixa (obra_id, unidade_id, motivo, detalhes, usuario_id)
+    values (p_obra, p_unidade, p_motivo, p_detalhes, (select auth.uid()));
+  insert into public.alteracao (obra_id, tabela, registro_id, campo, de, para, usuario_id)
+    values (p_obra, 'unidade', v.id, 'status', 'livre', 'baixada', (select auth.uid()));
+end;
+$$;
+
+-- RPC: reativar uma peça baixada (desfaz a baixa, só engenheiro). ----------------------
+create function public.reativar_unidade(p_obra uuid, p_unidade uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v public.unidade;
+begin
+  if not privado.eh_engenheiro(p_obra) then
+    raise exception 'Só o engenheiro reativa.' using errcode = '42501';
+  end if;
+  select * into v from public.unidade where id = p_unidade and obra_id = p_obra for update;
+  if v.id is null or v.status <> 'baixada' then
+    raise exception 'Peça não está baixada.' using errcode = 'P0002';
+  end if;
+  update public.unidade set status = 'livre' where id = v.id;
+  update public.baixa set reativada_em = now(), reativada_por = (select auth.uid())
+    where unidade_id = p_unidade and reativada_em is null;
+  insert into public.alteracao (obra_id, tabela, registro_id, campo, de, para, usuario_id)
+    values (p_obra, 'unidade', v.id, 'status', 'baixada', 'livre', (select auth.uid()));
+end;
+$$;
+
+revoke all on function
+  public.registrar_baixa(uuid, uuid, public.motivo_baixa, text),
+  public.reativar_unidade(uuid, uuid)
+  from public, anon;
+grant execute on function
+  public.registrar_baixa(uuid, uuid, public.motivo_baixa, text),
+  public.reativar_unidade(uuid, uuid)
+  to authenticated;

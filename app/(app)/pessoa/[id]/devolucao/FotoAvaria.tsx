@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Botao } from '@/components/Botao'
 import { Cabecalho } from '@/components/Cabecalho'
 import { RodapeAcao } from '@/components/RodapeAcao'
-import { GRAVIDADES, type GravidadeAvaria } from '@/lib/dominio/avaria'
+import { GRAVIDADES, rotuloGravidade, type GravidadeAvaria } from '@/lib/dominio/avaria'
 import { MOTIVOS, rotuloMotivo, textoCarimbo, type Motivo } from '@/lib/dominio/devolucao'
 import { comprimirFoto } from '@/lib/imagem'
 import { criarClienteNavegador } from '@/lib/supabase/navegador'
@@ -263,7 +263,9 @@ export function FotoAvaria({
         resumo={
           <span className="flex justify-between gap-3 text-sm">
             <span className="shrink-0 font-normal text-texto-2">Problema</span>
-            <span>{motivo ? rotuloMotivo(motivo) : 'escolha um'}</span>
+            <span>
+              {motivo ? `${rotuloMotivo(motivo)} · ${rotuloGravidade(gravidade)}` : 'escolha um'}
+            </span>
           </span>
         }
       >

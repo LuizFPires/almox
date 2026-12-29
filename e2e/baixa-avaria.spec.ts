@@ -48,10 +48,13 @@ async function criarFerramenta(request: APIRequestContext, nome: string, unidade
   return { tipo: tipo?.id ?? '', prefixo, eng }
 }
 
-async function fotografar(page: Page, gravidade: 'Tira de uso' | 'Continua em uso' | null) {
+async function fotografar(page: Page, gravidade: 'Tira de uso' | 'Continua em uso') {
   await page.getByLabel(/Fotografar a avaria da/).setInputFiles(FOTO)
   await page.getByText('Desgaste', { exact: true }).click()
-  if (gravidade) await page.getByText(gravidade, { exact: true }).click()
+  // Vem em "Tira de uso"; o rodapé mostra a escolha mesmo com as opções fora da tela.
+  await expect(page.getByText('Desgaste · Tira de uso')).toBeVisible()
+  await page.getByText(gravidade, { exact: true }).click()
+  await expect(page.getByText(`Desgaste · ${gravidade}`)).toBeVisible()
 }
 
 test.describe('baixa por peça e avaria que continua em uso', () => {

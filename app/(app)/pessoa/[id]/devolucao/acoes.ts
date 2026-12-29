@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import type { GravidadeAvaria } from '@/lib/dominio/avaria'
 import { podeLancar } from '@/lib/dominio/permissoes'
 import { enviarDepois } from '@/lib/envios/depois'
 import { obterSessao } from '@/lib/sessao'
@@ -14,7 +15,7 @@ export type PedidoDevolucao = {
   itens: {
     tipo: string
     quantidade: number
-    avarias: { motivo: string; foto: string; detalhes?: string }[]
+    avarias: { motivo: string; foto: string; detalhes?: string; gravidade: GravidadeAvaria }[]
   }[]
   /** Gerada ao abrir a devolução: repetir o pedido (resposta perdida) não duplica. */
   chave: string

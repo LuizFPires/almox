@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Botao } from '@/components/Botao'
 import { Cabecalho } from '@/components/Cabecalho'
 import { RodapeAcao } from '@/components/RodapeAcao'
+import { GRAVIDADES, type GravidadeAvaria } from '@/lib/dominio/avaria'
 import { MOTIVOS, rotuloMotivo, textoCarimbo, type Motivo } from '@/lib/dominio/devolucao'
 import { comprimirFoto } from '@/lib/imagem'
 import { criarClienteNavegador } from '@/lib/supabase/navegador'
@@ -15,6 +16,7 @@ export type FotoFeita = {
   hora: string
   /** Texto livre opcional (até 300 caracteres). */
   detalhes?: string
+  gravidade: GravidadeAvaria
 }
 
 type Props = {
@@ -26,18 +28,46 @@ type Props = {
   qual: string
   aoVoltar: () => void
   aoUsar: (f: FotoFeita) => void
-  selo: React.ReactNode
+  selo?: React.ReactNode
+  /** Só "Continua em uso" vale (a peça está com alguém). */
+  soContinuaEmUso?: boolean
+  /** Texto do botão final (padrão: "Usar esta foto"). */
+  textoUsar?: string
+  /** Quem usa a foto ainda está gravando. */
+  ocupado?: boolean
+  /** Falha ao gravar depois da foto enviada. */
+  falha?: string | null
+}
+
+const AJUDA_GRAVIDADE: Record<GravidadeAvaria, string> = {
+  tira_de_uso: 'Vai para manutenção',
+  continua_em_uso: 'Só fica marcada; pode sair de novo',
 }
 
 /**
  * Foto da avaria (RN-09): câmera traseira do celular, compressão aqui mesmo e envio ao Storage
  * privado; depois o motivo. Uma foto por peça avariada (decisão do M6).
  */
-export function FotoAvaria({ obraId, tipo, autor, qual, aoVoltar, aoUsar, selo }: Props) {
+export function FotoAvaria({
+  obraId,
+  tipo,
+  autor,
+  qual,
+  aoVoltar,
+  aoUsar,
+  selo,
+  soContinuaEmUso = false,
+  textoUsar = 'Usar esta foto',
+  ocupado = false,
+  falha = null,
+}: Props) {
   const entrada = useRef<HTMLInputElement>(null)
   const [foto, setFoto] = useState<{ blob: Blob; previa: string; hora: string } | null>(null)
   const [motivo, setMotivo] = useState<Motivo | null>(null)
   const [detalhes, setDetalhes] = useState('')
+  const [gravidade, setGravidade] = useState<GravidadeAvaria>(
+    soContinuaEmUso ? 'continua_em_uso' : 'tira_de_uso',
+  )
   const [enviando, setEnviando] = useState(false)
   // Comprimir uma foto de câmera leva alguns segundos num celular simples: avisa enquanto isso.
   const [preparando, setPreparando] = useState(false)
@@ -82,10 +112,11 @@ export function FotoAvaria({ obraId, tipo, autor, qual, aoVoltar, aoUsar, selo }
       previa: URL.createObjectURL(foto.blob),
       hora: foto.hora,
       detalhes: detalhes.trim() || undefined,
+      gravidade,
     })
   }
 
-  const textoBotao = !foto ? 'Tire a foto' : !motivo ? 'Escolha o problema' : 'Usar esta foto'
+  const textoBotao = !foto ? 'Tire a foto' : !motivo ? 'Escolha o problema' : textoUsar
 
   return (
     <>
@@ -172,6 +203,40 @@ export function FotoAvaria({ obraId, tipo, autor, qual, aoVoltar, aoUsar, selo }
             </div>
           </fieldset>
         )}
+        {foto && soContinuaEmUso && (
+          <p className="rounded-cartao bg-aviso-claro px-4 py-3 text-sm text-aviso">
+            A peça está com alguém: fica marcada e <b>continua em uso</b>. Para tirar de uso,
+            registre a avaria na devolução.
+          </p>
+        )}
+        {foto && !soContinuaEmUso && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-[13px] font-bold tracking-[1.2px] text-texto-2">
+              DÁ PARA CONTINUAR USANDO?
+            </legend>
+            <div className="grid grid-cols-2 gap-2">
+              {GRAVIDADES.map((g) => (
+                <label
+                  key={g.valor}
+                  className={`flex min-h-toque cursor-pointer flex-col justify-center rounded-cartao border-2 px-3 py-2 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-foco ${
+                    gravidade === g.valor ? 'border-escuro bg-sutil' : 'border-borda bg-cartao'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="gravidade"
+                    value={g.valor}
+                    checked={gravidade === g.valor}
+                    onChange={() => setGravidade(g.valor)}
+                    className="sr-only"
+                  />
+                  <span className="text-[15px] font-semibold">{g.rotulo}</span>
+                  <span className="text-xs text-texto-2">{AJUDA_GRAVIDADE[g.valor]}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
         {foto && (
           <label className="flex flex-col gap-1.5 text-[13px] font-bold tracking-[1.2px] text-texto-2">
             DETALHES (OPCIONAL)
@@ -188,9 +253,9 @@ export function FotoAvaria({ obraId, tipo, autor, qual, aoVoltar, aoUsar, selo }
             </span>
           </label>
         )}
-        {erro && (
+        {(erro ?? falha) && (
           <p role="alert" className="rounded-cartao bg-erro-claro px-4 py-3 text-erro">
-            {erro}
+            {erro ?? falha}
           </p>
         )}
       </main>
@@ -207,10 +272,16 @@ export function FotoAvaria({ obraId, tipo, autor, qual, aoVoltar, aoUsar, selo }
           variante="escura"
           tamanho="g"
           larguraTotal
-          disabled={!foto || !motivo || enviando || preparando}
+          disabled={!foto || !motivo || enviando || preparando || ocupado}
           onClick={() => void usar()}
         >
-          {preparando ? 'Preparando a foto…' : enviando ? 'Enviando a foto…' : textoBotao}
+          {preparando
+            ? 'Preparando a foto…'
+            : enviando
+              ? 'Enviando a foto…'
+              : ocupado
+                ? 'Registrando…'
+                : textoBotao}
         </Botao>
       </RodapeAcao>
     </>

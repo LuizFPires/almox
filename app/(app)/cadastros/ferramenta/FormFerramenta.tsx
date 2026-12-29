@@ -39,7 +39,10 @@ type Props = {
     alto_valor: boolean
     propriedade: 'propria' | 'alugada'
     locadora: { id: string; nome: string } | null
+    /** Todos os códigos já usados, inclusive de peças com baixa (não se repetem). */
     codigos: string[]
+    /** Peças que ainda são da obra. */
+    ativas: number
   }
   /** Prefixos já usados na obra (o código das peças novas sai do nome, sem colidir). */
   prefixosUsados: string[]
@@ -315,7 +318,7 @@ export function FormFerramenta({
                 <b className="font-mono">
                   {previaCodigos(prefixo, tipo?.codigos ?? [], quantidade)}
                 </b>
-                {' · '}total passa a {(tipo?.codigos.length ?? 0) + quantidade}
+                {' · '}total passa a {(tipo?.ativas ?? 0) + quantidade}
               </>
             )}
           </span>

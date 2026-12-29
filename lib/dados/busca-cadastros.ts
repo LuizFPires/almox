@@ -1,4 +1,5 @@
 import 'server-only'
+import { unidadesAtivas } from '@/lib/dominio/estoque'
 import type { ItemBusca } from '@/lib/dominio/busca-cadastros'
 import { textoAviso } from '@/lib/dominio/materiais'
 import { listarEmpresas } from './empresas'
@@ -37,7 +38,7 @@ export async function indiceCadastros(obraId: string): Promise<ItemBusca[]> {
       tipo: 'ferramenta',
       id: t.id,
       nome: t.nome,
-      detalhe: `${t.unidades.length} un. · ${livres(t.unidades)}`,
+      detalhe: `${unidadesAtivas(t.unidades).length} un. · ${livres(t.unidades)}`,
       termos: t.unidades.map((u) => u.codigo),
       icone: t.icone,
     })),

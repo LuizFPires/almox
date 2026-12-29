@@ -1,21 +1,23 @@
 import 'server-only'
-import { valorIndenizacao } from '@/lib/dominio/avaria'
+import { valorIndenizacao, type GravidadeAvaria } from '@/lib/dominio/avaria'
 import { criarClienteServidor } from '@/lib/supabase/servidor'
 
 export type DetalheAvaria = {
   id: string
   motivo: string
   detalhes: string | null
-  /** Quando a avaria foi registrada (na devolução). */
+  gravidade: GravidadeAvaria
+  /** Quando a avaria foi registrada. */
   quando: string
-  movimentoId: string
+  /** Devolução em que foi registrada; null = avaria avulsa. */
+  movimentoId: string | null
   codigo: string
   tipo: string
   icone: string
   pessoa: { id: string; nome: string; empresa: string | null } | null
   /** URL assinada da foto (Storage privado), válida por 1 hora; null se apagada pela retenção. */
   foto: string | null
-  /** Indenização em centavos: ajustada pelo engenheiro ou, sem ajuste, a reposição. */
+  /** Indenização em centavos: ajustada pelo engenheiro ou, sem ajuste, a reposição (zero se a peça continua em uso). */
   valor: number
   valorReposicao: number
   ajustado: boolean
@@ -31,7 +33,8 @@ type Linha = {
   foto_path: string
   foto_apagada_em: string | null
   valor_indenizacao: number | null
-  movimento_id: string
+  movimento_id: string | null
+  gravidade: GravidadeAvaria
   unidade: {
     codigo: string
     tipo: { nome: string; icone: string; valor_reposicao: number } | null
@@ -48,7 +51,7 @@ export async function buscarAvaria(obraId: string, id: string): Promise<DetalheA
   const { data, error } = await supabase
     .from('avaria')
     .select(
-      'id, motivo, detalhes, criado_em, foto_path, foto_apagada_em, valor_indenizacao, movimento_id, ' +
+      'id, motivo, detalhes, criado_em, foto_path, foto_apagada_em, valor_indenizacao, movimento_id, gravidade, ' +
         'unidade:unidade!avaria_unidade_id_obra_id_fkey (codigo, ' +
         'tipo:tipo_ferramenta!unidade_tipo_id_obra_id_fkey (nome, icone, valor_reposicao)), ' +
         'movimento:movimento!avaria_movimento_id_obra_id_fkey (pessoa:pessoa!movimento_pessoa_id_obra_id_fkey (id, nome, ' +
@@ -81,12 +84,14 @@ export async function buscarAvaria(obraId: string, id: string): Promise<DetalheA
   const { centavos, ajustado } = valorIndenizacao({
     valorReposicao: data.unidade.tipo.valor_reposicao,
     valorIndenizacao: data.valor_indenizacao,
+    gravidade: data.gravidade,
   })
   const pessoa = data.movimento?.pessoa ?? null
   return {
     id: data.id,
     motivo: data.motivo,
     detalhes: data.detalhes,
+    gravidade: data.gravidade,
     quando: data.criado_em,
     movimentoId: data.movimento_id,
     codigo: data.unidade.codigo,

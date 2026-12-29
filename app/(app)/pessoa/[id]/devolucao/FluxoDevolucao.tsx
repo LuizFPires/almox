@@ -8,6 +8,7 @@ import { CartaoPessoaLancamento } from '@/components/CartaoPessoaLancamento'
 import { IconeFerramenta } from '@/components/IconeFerramenta'
 import { ehIcone } from '@/components/icones-ferramenta'
 import { RodapeAcao } from '@/components/RodapeAcao'
+import { rotuloGravidade } from '@/lib/dominio/avaria'
 import {
   limitarAvariadas,
   rotuloMotivo,
@@ -170,7 +171,16 @@ export function FluxoDevolucao(props: Props) {
               tipo: g.tipoId,
               quantidade: dev[g.tipoId] ?? 0,
               avarias: (avarias[g.tipoId] ?? []).flatMap((a) =>
-                a ? [{ motivo: a.motivo, foto: a.foto, detalhes: a.detalhes }] : [],
+                a
+                  ? [
+                      {
+                        motivo: a.motivo,
+                        foto: a.foto,
+                        detalhes: a.detalhes,
+                        gravidade: a.gravidade,
+                      },
+                    ]
+                  : [],
               ),
             })),
         })
@@ -292,6 +302,7 @@ export function FluxoDevolucao(props: Props) {
                       <span>
                         {rotuloMotivo(a.motivo)} · foto {formatarHora(a.hora)}
                       </span>
+                      <span className="font-semibold">{rotuloGravidade(a.gravidade)}</span>
                       {a.detalhes && <span className="text-texto-2">{a.detalhes}</span>}
                     </span>
                     <button

@@ -9,14 +9,14 @@ import {
   listarLocadoras,
   listarTiposResumo,
 } from '@/lib/dados/ferramentas'
+import { unidadesAtivas } from '@/lib/dominio/estoque'
 import { formatarDataHora } from '@/lib/formatos/datas'
 import { formatarBRL } from '@/lib/formatos/moeda'
 import { obterSessao } from '@/lib/sessao'
 import { FormFerramenta } from '../FormFerramenta'
+import { UnidadesFerramenta } from './UnidadesFerramenta'
 
 export const metadata: Metadata = { title: 'Editar ferramenta · Almox' }
-
-const STATUS = { livre: 'livre', em_uso: 'em uso', manutencao: 'manutenção', baixada: 'baixada' }
 
 function descreverMudanca(campo: string, de: string | null, para: string | null) {
   if (campo === 'valor_reposicao') {
@@ -42,16 +42,18 @@ export default async function PaginaEditarFerramenta({
   ])
   if (!tipo) notFound()
 
+  const ativas = unidadesAtivas(tipo.unidades).length
+
   return (
     <>
       <Cabecalho
         titulo={tipo.nome}
-        subtitulo={`${tipo.unidades.length} unidades · ${formatarBRL(tipo.valor_reposicao)} cada`}
+        subtitulo={`${ativas} ${ativas === 1 ? 'unidade' : 'unidades'} · ${formatarBRL(tipo.valor_reposicao)} cada`}
         voltarPara="/cadastros/ferramentas"
       />
       <FormFerramenta
         chave={crypto.randomUUID()}
-        tipo={{ ...tipo, codigos: tipo.unidades.map((u) => u.codigo) }}
+        tipo={{ ...tipo, codigos: tipo.unidades.map((u) => u.codigo), ativas }}
         obraId={obraAtual.id}
         prefixosUsados={tipos.map((t) => t.prefixo)}
         iconesProprios={iconesProprios(tipos)}
@@ -62,22 +64,7 @@ export default async function PaginaEditarFerramenta({
         <h2 id="titulo-unidades" className="text-[13px] font-bold tracking-[1.2px] text-texto-2">
           UNIDADES
         </h2>
-        <Cartao className="flex flex-wrap gap-2">
-          {tipo.unidades.map((u) => (
-            <span
-              key={u.codigo}
-              className={`rounded-full px-2.5 py-1 font-mono text-[13px] ${
-                u.status === 'livre'
-                  ? 'bg-sucesso-claro text-sucesso'
-                  : u.status === 'em_uso'
-                    ? 'bg-aviso-claro text-aviso'
-                    : 'bg-erro-claro text-erro'
-              }`}
-            >
-              {u.codigo} · {STATUS[u.status]}
-            </span>
-          ))}
-        </Cartao>
+        <UnidadesFerramenta tipoId={tipo.id} unidades={tipo.unidades} />
       </section>
 
       <section className="flex flex-col gap-2 px-5 pb-8" aria-labelledby="titulo-historico">

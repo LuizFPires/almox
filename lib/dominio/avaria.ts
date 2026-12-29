@@ -14,13 +14,20 @@ export function rotuloGravidade(gravidade: string): string {
   return GRAVIDADES.find((g) => g.valor === gravidade)?.rotulo ?? gravidade
 }
 
-/** Indenização da avaria: o valor ajustado pelo engenheiro ou, sem ajuste, o de reposição. */
-export function valorIndenizacao(a: { valorReposicao: number; valorIndenizacao: number | null }): {
+/**
+ * Indenização da avaria: o valor ajustado pelo engenheiro ou, sem ajuste, o de reposição.
+ * Peça que continua em uso não precisa ser reposta: sem ajuste, não há cobrança.
+ */
+export function valorIndenizacao(a: {
+  valorReposicao: number
+  valorIndenizacao: number | null
+  gravidade?: GravidadeAvaria
+}): {
   centavos: number
   ajustado: boolean
 } {
   return a.valorIndenizacao === null
-    ? { centavos: a.valorReposicao, ajustado: false }
+    ? { centavos: a.gravidade === 'continua_em_uso' ? 0 : a.valorReposicao, ajustado: false }
     : { centavos: a.valorIndenizacao, ajustado: true }
 }
 
@@ -30,11 +37,12 @@ export type DadosMensagemAvaria = {
   codigo: string
   pessoa: string | null
   empresa: string | null
-  /** Quando a avaria foi registrada na devolução. */
+  /** Quando a avaria foi registrada. */
   quando: string
   motivo: string
   detalhes: string | null
-  centavos: number
+  /** null = sem cobrança (a linha do valor não sai). */
+  centavos: number | null
 }
 
 /**
@@ -50,7 +58,7 @@ export function textoMensagemAvaria(d: DadosMensagemAvaria): string {
     `Data: ${formatarData(d.quando)} às ${formatarHora(d.quando)}`,
     `Motivo: ${rotuloMotivo(d.motivo)}`,
     d.detalhes && `Detalhes: ${d.detalhes}`,
-    `Valor da indenização: ${formatarBRL(d.centavos)}`,
+    d.centavos !== null && `Valor da indenização: ${formatarBRL(d.centavos)}`,
   ]
     .filter(Boolean)
     .join('\n')

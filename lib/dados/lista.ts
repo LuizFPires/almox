@@ -88,7 +88,12 @@ type TipoComUnidades = {
   id: string
   nome: string
   icone: string
-  unidades: { id: string; codigo: string; status: TipoEstoque['unidades'][number]['status'] }[]
+  unidades: {
+    id: string
+    codigo: string
+    status: TipoEstoque['unidades'][number]['status']
+    avaria_em_uso: boolean
+  }[]
 }
 
 type PosseComPessoa = { unidade_id: string; desde: string; pessoa: { nome: string } | null }
@@ -101,7 +106,9 @@ export async function dadosEstoque(
   const [tipos, posses] = await Promise.all([
     supabase
       .from('tipo_ferramenta')
-      .select('id, nome, icone, unidades:unidade!unidade_tipo_id_obra_id_fkey (id, codigo, status)')
+      .select(
+        'id, nome, icone, unidades:unidade!unidade_tipo_id_obra_id_fkey (id, codigo, status, avaria_em_uso)',
+      )
       .eq('obra_id', obraId)
       .order('nome')
       .overrideTypes<TipoComUnidades[], { merge: false }>(),
@@ -119,7 +126,15 @@ export async function dadosEstoque(
   ])
   if (tipos.error) throw new Error('Não foi possível carregar o estoque.')
   return {
-    tipos: tipos.data,
+    tipos: tipos.data.map((t) => ({
+      ...t,
+      unidades: t.unidades.map((u) => ({
+        id: u.id,
+        codigo: u.codigo,
+        status: u.status,
+        avariadaEmUso: u.avaria_em_uso,
+      })),
+    })),
     posses: posses.map((p) => ({
       unidadeId: p.unidade_id,
       pessoa: p.pessoa?.nome ?? '',

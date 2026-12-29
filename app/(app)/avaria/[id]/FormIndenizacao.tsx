@@ -6,13 +6,19 @@ import { Campo, ErroFormulario } from '@/components/Formulario'
 import { formatarBRL } from '@/lib/formatos/moeda'
 import { ajustarIndenizacao } from './acoes'
 
-type Props = { id: string; valor: number; valorReposicao: number; ajustado: boolean }
+type Props = {
+  id: string
+  valor: number
+  valorReposicao: number
+  ajustado: boolean
+  continuaEmUso: boolean
+}
 
 /** "289000" → "2.890,00" para o campo. */
 const paraCampo = (centavos: number) => formatarBRL(centavos).replace(/^R\$\s/, '')
 
 /** Engenheiro: ajustar a indenização (ex.: custo do conserto) ou voltar ao valor de reposição. */
-export function FormIndenizacao({ id, valor, valorReposicao, ajustado }: Props) {
+export function FormIndenizacao({ id, valor, valorReposicao, ajustado, continuaEmUso }: Props) {
   const [estado, acao, salvando] = useActionState(ajustarIndenizacao, {})
   const [aberto, setAberto] = useState(false)
   // Salvou: fecha o formulário (ajuste de estado durante o render, sem efeito).
@@ -62,7 +68,9 @@ export function FormIndenizacao({ id, valor, valorReposicao, ajustado }: Props) 
           disabled={salvando}
           className="min-h-toque self-start text-sm font-semibold underline"
         >
-          Voltar ao valor de reposição ({formatarBRL(valorReposicao)})
+          {continuaEmUso
+            ? 'Voltar a não cobrar'
+            : `Voltar ao valor de reposição (${formatarBRL(valorReposicao)})`}
         </button>
       )}
     </form>

@@ -1,5 +1,5 @@
 import 'server-only'
-import { valorIndenizacao } from '@/lib/dominio/avaria'
+import { valorIndenizacao, type GravidadeAvaria } from '@/lib/dominio/avaria'
 import { criarClienteServidor } from '@/lib/supabase/servidor'
 
 export type Lancamento = {
@@ -27,6 +27,7 @@ export type Estorno = {
 
 export type FotoAvaria = {
   unidade_id: string
+  gravidade: GravidadeAvaria
   motivo: string
   /** Texto livre da avaria (opcional). */
   detalhes: string | null
@@ -59,7 +60,7 @@ export async function buscarLancamento(obraId: string, id: string) {
       .overrideTypes<Estorno[], { merge: false }>(),
     supabase
       .from('avaria')
-      .select('unidade_id, motivo, detalhes, foto_path, foto_apagada_em')
+      .select('unidade_id, gravidade, motivo, detalhes, foto_path, foto_apagada_em')
       .eq('obra_id', obraId)
       .eq('movimento_id', id),
   ])
@@ -77,6 +78,7 @@ export async function buscarLancamento(obraId: string, id: string) {
     const porCaminho = new Map((urls ?? []).map((x) => [x.path, x.signedUrl]))
     fotos = avarias.data.map((a) => ({
       unidade_id: a.unidade_id,
+      gravidade: a.gravidade,
       motivo: a.motivo,
       detalhes: a.detalhes,
       url: porCaminho.get(a.foto_path) ?? null,

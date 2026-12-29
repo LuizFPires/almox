@@ -27,6 +27,18 @@ describe('valorIndenizacao', () => {
     })
     expect(valorIndenizacao({ valorReposicao: 289000, valorIndenizacao: 0 }).centavos).toBe(0)
   })
+
+  it('avaria que continua em uso não cobra a reposição, só o que o engenheiro ajustar', () => {
+    const a = { valorReposicao: 289000, gravidade: 'continua_em_uso' as const }
+    expect(valorIndenizacao({ ...a, valorIndenizacao: null })).toEqual({
+      centavos: 0,
+      ajustado: false,
+    })
+    expect(valorIndenizacao({ ...a, valorIndenizacao: 5000 })).toEqual({
+      centavos: 5000,
+      ajustado: true,
+    })
+  })
 })
 
 describe('textoMensagemAvaria', () => {
@@ -55,6 +67,10 @@ describe('textoMensagemAvaria', () => {
         'Valor da indenização: R$ 2.890,00',
       ].join('\n'),
     )
+  })
+
+  it('sem cobrança, não fala em indenização', () => {
+    expect(textoMensagemAvaria({ ...base, centavos: null })).not.toContain('indenização')
   })
 
   it('sem detalhes nem pessoa, não deixa linha vazia', () => {

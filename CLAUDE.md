@@ -99,7 +99,7 @@ Estas regras são validadas **no servidor** (RPC/RLS), não só na tela. Detalhe
 3. **Conferência obrigatória:** ao ler QR para lançar, o almoxarife confirma que é a pessoa. "Não é ele" grava ocorrência e **não registra nada**.
 4. **Retirada exige confirmação explícita** ("Conferi pessoalmente…").
 5. **Quantidade limitada às unidades livres.** A alocação é automática: na retirada, livres em ordem de código; na devolução, as mais antigas da pessoa.
-6. **Avaria exige foto e motivo.** A unidade vai para `manutencao`.
+6. **Avaria exige foto e motivo.** A unidade vai para `manutencao`, salvo gravidade `continua_em_uso`: aí fica livre (ou em uso) com a marca `unidade.avaria_em_uso`.
 7. **Fechamento do dia não dá baixa.** Só relatório e avisos.
 8. **Aviso só para empreiteira.** Funcionário próprio → só engenheiro. O desconto é cancelado se a ferramenta voltar antes do fechamento da medição.
 9. **Movimentos são imutáveis.** Nada de `UPDATE`/`DELETE` em `movimento` e `movimento_item`. Correção = movimento de `estorno` com motivo, só pelo engenheiro. (materiais: edição só pelo engenheiro, com versão)
@@ -174,7 +174,7 @@ Fonte da verdade visual: `design-system/` (marca, 32 ícones de interface, token
 ## O que não fazer
 
 - Não criar QR para ferramentas, leitura biométrica ou foto de rosto (decisões do PRD).
-- Não criar "baixa geral" ou devolução em nome de outra pessoa.
+- Não criar "baixa geral" ou devolução em nome de outra pessoa. A baixa é **por peça**, só do engenheiro, com motivo (`registrar_baixa` / `reativar_unidade`).
 - Não editar nem apagar movimentos.
 - Não usar `float` para dinheiro nem formatar moeda à mão.
 - Não colocar regra de negócio só no front-end.

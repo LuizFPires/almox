@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
+import { NovaVisita } from '@/components/NovaVisita'
 import { buscarTipo } from '@/lib/dados/ferramentas'
 import { rotuloPerfil } from '@/lib/dominio/permissoes'
 import { obterSessao } from '@/lib/sessao'
@@ -19,11 +20,13 @@ export default async function PaginaRegistrarAvaria({
   if (peca.status !== 'livre' && peca.status !== 'em_uso') redirect(`/cadastros/ferramenta/${id}`)
 
   return (
-    <FluxoAvaria
-      obraId={obraAtual.id}
-      autor={`${usuario.nome} (${rotuloPerfil(obraAtual.perfil).toLowerCase()})`}
-      tipo={{ id: tipo.id, nome: tipo.nome }}
-      peca={{ id: peca.id, codigo: peca.codigo, emUso: peca.status === 'em_uso' }}
-    />
+    <NovaVisita>
+      <FluxoAvaria
+        obraId={obraAtual.id}
+        autor={`${usuario.nome} (${rotuloPerfil(obraAtual.perfil).toLowerCase()})`}
+        tipo={{ id: tipo.id, nome: tipo.nome }}
+        peca={{ id: peca.id, codigo: peca.codigo, emUso: peca.status === 'em_uso' }}
+      />
+    </NovaVisita>
   )
 }

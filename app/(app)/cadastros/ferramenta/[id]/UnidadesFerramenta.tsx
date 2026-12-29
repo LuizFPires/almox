@@ -124,14 +124,18 @@ function AcoesPeca({
           <p className="text-[15px] text-texto-2">
             Está em manutenção. O conserto e a baixa são feitos na tela de manutenção.
           </p>
-          <Link href="/manutencao" className={LINK}>
+          <Link href="/manutencao" onClick={fechar} className={LINK}>
             Abrir manutenção
           </Link>
         </>
       )}
       {(peca.status === 'livre' || peca.status === 'em_uso') && !dandoBaixa && (
         <>
-          <Link href={`/cadastros/ferramenta/${tipoId}/avaria/${peca.id}`} className={LINK}>
+          <Link
+            href={`/cadastros/ferramenta/${tipoId}/avaria/${peca.id}`}
+            onClick={fechar}
+            className={LINK}
+          >
             Registrar avaria
           </Link>
           {peca.avariadaEmUso && (
@@ -163,6 +167,7 @@ function AcoesPeca({
       {peca.ultimaAvariaId && (
         <Link
           href={`/avaria/${peca.ultimaAvariaId}`}
+          onClick={fechar}
           className="flex min-h-toque items-center justify-center text-sm font-bold underline"
         >
           Ver última avaria

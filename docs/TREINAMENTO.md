@@ -34,7 +34,8 @@ devolver. Não existe "passar para outro" nem "baixar tudo" no fim do dia.
 2. Marque o que voltou (**Devolver mais uma**).
 3. Voltou quebrada? Em **Avariadas**, toque no **+** → **Fotografar a avaria** → escolha o motivo.
    - Sem foto não registra.
-   - A peça vai para manutenção.
+   - **Tira de uso:** a peça vai para manutenção.
+   - **Continua em uso:** a peça volta ao estoque, só marcada "com avaria".
 4. **Registrar devolução**. O que não voltou continua no nome da pessoa.
 
 > Exercício: devolva as 2 pás, uma delas avariada (foto da pá mesmo).

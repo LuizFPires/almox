@@ -2,6 +2,17 @@
 
 Registro do que foi entregue em cada milestone (ver `PLAN.md`).
 
+## Baixa por peça e avaria que continua em uso (29/12/2026)
+
+### Adicionado
+- **Dar baixa numa peça** (engenheiro): na ficha da ferramenta, tocar na peça livre e escolher o motivo (devolvida ao proprietário, fim de locação, perda/roubo, venda, sucata, outro). A peça sai de todos os totais da obra. **Reativar** desfaz.
+- **Avaria que continua em uso:** na foto da avaria, "Tira de uso" (vai para manutenção, como antes) ou "Continua em uso" (volta ao estoque com o selo "com avaria"). Sem cobrança, salvo valor posto pelo engenheiro.
+- **Registrar avaria fora da devolução** (engenheiro), na ficha da ferramenta, e **Avaria resolvida** para tirar a marca. As que tiram de uso aparecem em Avarias › "Fora da devolução".
+
+### Mudado
+- Os totais de unidades em Cadastros não contam mais peças com baixa.
+- Estorno de devolução é recusado se a peça passou por manutenção ou baixa depois, mesmo que já esteja livre.
+
 ## Ajustes do M13, acesso e segurança (05/11/2026)
 
 ### Adicionado

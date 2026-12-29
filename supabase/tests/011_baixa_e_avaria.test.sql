@@ -1,6 +1,6 @@
 -- M13+ · Baixa por peça e avaria com gravidade. Usa o seed.
 begin;
-select plan(17);
+select plan(30);
 
 -- Fixture: tipo e unidades na obra do seed --------------------------------------------
 insert into public.tipo_ferramenta (id, obra_id, nome, icone, prefixo, valor_reposicao) values
@@ -9,7 +9,18 @@ insert into public.unidade (id, obra_id, tipo_id, codigo, status) values
   ('d2000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-0000000000b1', 'TF-01', 'livre'),
   ('d2000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-0000000000b1', 'TF-02', 'livre'),
   ('d2000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-0000000000b1', 'TF-03', 'livre'),
-  ('d2000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-0000000000b1', 'TF-04', 'em_uso');
+  ('d2000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-0000000000b1', 'TF-04', 'em_uso'),
+  ('d2000000-0000-4000-8000-000000000005', 'a0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-0000000000b1', 'TF-05', 'livre'),
+  ('d2000000-0000-4000-8000-000000000006', 'a0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-0000000000b1', 'TF-06', 'livre'),
+  ('d2000000-0000-4000-8000-000000000007', 'a0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-0000000000b1', 'TF-07', 'em_uso'),
+  ('d2000000-0000-4000-8000-000000000008', 'a0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-0000000000b1', 'TF-08', 'em_uso');
+
+-- Fotos de avaria avulsa já enviadas pelo almoxarife (b…0002) ao Storage.
+insert into storage.objects (bucket_id, name, owner, owner_id) values
+  ('avarias', 'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000005.jpg', 'b0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000002'),
+  ('avarias', 'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000006.jpg', 'b0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000002'),
+  ('avarias', 'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000007.jpg', 'b0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000002'),
+  ('avarias', 'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000008.jpg', 'b0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000002');
 
 -- Schema novo ------------------------------------------------------------------------
 select has_column('public', 'avaria', 'gravidade', 'avaria.gravidade existe');
@@ -87,6 +98,80 @@ select throws_ok(
   $$ select public.reativar_unidade('a0000000-0000-4000-8000-000000000001',
        'd2000000-0000-4000-8000-000000000003') $$,
   'P0002', null, 'só reativa peça baixada');
+
+-- Task 3 · registrar_avaria (avulsa, com gravidade) ----------------------------------
+-- Almoxarife registra avaria que continua em uso (TF-05 livre): peça segue livre, só marcada.
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+select lives_ok(
+  $$ select public.registrar_avaria('a0000000-0000-4000-8000-000000000001',
+       'd2000000-0000-4000-8000-000000000005', 'desgaste'::public.motivo_avaria, 'risco na carcaça',
+       'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000005.jpg',
+       'continua_em_uso'::public.gravidade_avaria) $$,
+  'almoxarife registra avaria que continua em uso');
+select is(
+  (select status::text from public.unidade where id = 'd2000000-0000-4000-8000-000000000005'),
+  'livre', 'peça continua livre');
+select is(
+  (select avaria_em_uso from public.unidade where id = 'd2000000-0000-4000-8000-000000000005'),
+  true, 'peça fica marcada com avaria em uso');
+select is(
+  (select gravidade::text from public.avaria
+     where foto_path = 'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000005.jpg'),
+  'continua_em_uso', 'avaria gravada como continua_em_uso');
+
+-- Avaria que tira de uso numa peça livre (TF-06): vai para manutenção.
+select lives_ok(
+  $$ select public.registrar_avaria('a0000000-0000-4000-8000-000000000001',
+       'd2000000-0000-4000-8000-000000000006', 'quebrada'::public.motivo_avaria, null,
+       'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000006.jpg',
+       'tira_de_uso'::public.gravidade_avaria) $$,
+  'avaria que tira de uso em peça livre');
+select is(
+  (select status::text from public.unidade where id = 'd2000000-0000-4000-8000-000000000006'),
+  'manutencao', 'peça vai para manutenção');
+select is(
+  (select avaria_em_uso from public.unidade where id = 'd2000000-0000-4000-8000-000000000006'),
+  false, 'peça em manutenção não fica marcada como em uso');
+
+-- Avaria que continua em uso numa peça em uso (TF-07): status permanece em_uso.
+select lives_ok(
+  $$ select public.registrar_avaria('a0000000-0000-4000-8000-000000000001',
+       'd2000000-0000-4000-8000-000000000007', 'desgaste'::public.motivo_avaria, null,
+       'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000007.jpg',
+       'continua_em_uso'::public.gravidade_avaria) $$,
+  'avaria que continua em uso numa peça em uso');
+select is(
+  (select status::text from public.unidade where id = 'd2000000-0000-4000-8000-000000000007'),
+  'em_uso', 'peça em uso continua em uso');
+select is(
+  (select avaria_em_uso from public.unidade where id = 'd2000000-0000-4000-8000-000000000007'),
+  true, 'peça em uso fica marcada com avaria');
+
+-- Não dá para tirar de uso uma peça que está com alguém (TF-08 em_uso): recusa.
+select throws_ok(
+  $$ select public.registrar_avaria('a0000000-0000-4000-8000-000000000001',
+       'd2000000-0000-4000-8000-000000000008', 'nao_liga'::public.motivo_avaria, null,
+       'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000008.jpg',
+       'tira_de_uso'::public.gravidade_avaria) $$,
+  '22023', null, 'não tira de uso peça que está com alguém');
+
+-- Consulta não registra avaria (sem permissão de lançar).
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+select throws_ok(
+  $$ select public.registrar_avaria('a0000000-0000-4000-8000-000000000001',
+       'd2000000-0000-4000-8000-000000000005', 'desgaste'::public.motivo_avaria, null,
+       'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000005.jpg',
+       'continua_em_uso'::public.gravidade_avaria) $$,
+  '42501', null, 'consulta não registra avaria');
+
+-- Foto ausente no Storage: recusa (RN-09).
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+select throws_ok(
+  $$ select public.registrar_avaria('a0000000-0000-4000-8000-000000000001',
+       'd2000000-0000-4000-8000-000000000005', 'desgaste'::public.motivo_avaria, null,
+       'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000099.jpg',
+       'continua_em_uso'::public.gravidade_avaria) $$,
+  'AL005', null, 'avaria sem foto válida é recusada');
 
 reset role;
 

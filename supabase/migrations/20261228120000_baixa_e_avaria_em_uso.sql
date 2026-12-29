@@ -103,11 +103,68 @@ begin
 end;
 $$;
 
+-- RPC: registrar avaria avulsa (fora da devolução), com gravidade. --------------------
+-- 'continua_em_uso' só marca a peça; 'tira_de_uso' manda a peça livre para manutenção.
+-- Peça em uso não pode ser tirada de uso aqui (isso acontece na devolução de quem a tem).
+create function public.registrar_avaria(
+  p_obra uuid, p_unidade uuid, p_motivo public.motivo_avaria, p_detalhes text,
+  p_foto text, p_gravidade public.gravidade_avaria
+) returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v public.unidade;
+  v_id uuid;
+begin
+  if not privado.pode_lancar(p_obra) then
+    raise exception 'Sem permissão nesta obra.' using errcode = '42501';
+  end if;
+  -- Foto desta obra, enviada por este usuário, ainda não usada (RN-09).
+  if coalesce(p_foto, '') !~ ('^' || p_obra::text || '/[0-9a-f-]{36}\.jpg$')
+     or not exists (
+       select 1 from storage.objects o
+        where o.bucket_id = 'avarias' and o.name = p_foto and o.owner = (select auth.uid())
+     )
+     or exists (select 1 from public.avaria a where a.foto_path = p_foto) then
+    raise exception 'A avaria precisa de foto e motivo (RN-09).' using errcode = 'AL005';
+  end if;
+  select * into v from public.unidade where id = p_unidade and obra_id = p_obra for update;
+  if v.id is null then
+    raise exception 'Peça não encontrada.' using errcode = 'P0002';
+  end if;
+  if v.status = 'baixada'::public.status_unidade then
+    raise exception 'Peça baixada não recebe avaria.' using errcode = 'P0002';
+  end if;
+  if v.status = 'em_uso'::public.status_unidade
+     and p_gravidade = 'tira_de_uso'::public.gravidade_avaria then
+    raise exception 'Peça com alguém: só avaria que continua em uso. Para tirar de uso, registre na devolução.'
+      using errcode = '22023';
+  end if;
+  insert into public.avaria (obra_id, unidade_id, movimento_id, motivo, foto_path, gravidade)
+    values (p_obra, p_unidade, null, p_motivo, p_foto, p_gravidade)
+    returning id into v_id;
+  if p_gravidade = 'continua_em_uso'::public.gravidade_avaria then
+    update public.unidade set avaria_em_uso = true where id = v.id;
+  elsif v.status <> 'manutencao'::public.status_unidade then
+    -- tira_de_uso numa peça livre: vai para manutenção e limpa a marca de em uso.
+    update public.unidade
+       set status = 'manutencao'::public.status_unidade, avaria_em_uso = false where id = v.id;
+    insert into public.alteracao (obra_id, tabela, registro_id, campo, de, para, usuario_id)
+      values (p_obra, 'unidade', v.id, 'status', v.status::text, 'manutencao', (select auth.uid()));
+  end if;
+  return v_id;
+end;
+$$;
+
 revoke all on function
   public.registrar_baixa(uuid, uuid, public.motivo_baixa, text),
-  public.reativar_unidade(uuid, uuid)
+  public.reativar_unidade(uuid, uuid),
+  public.registrar_avaria(uuid, uuid, public.motivo_avaria, text, text, public.gravidade_avaria)
   from public, anon;
 grant execute on function
   public.registrar_baixa(uuid, uuid, public.motivo_baixa, text),
-  public.reativar_unidade(uuid, uuid)
+  public.reativar_unidade(uuid, uuid),
+  public.registrar_avaria(uuid, uuid, public.motivo_avaria, text, text, public.gravidade_avaria)
   to authenticated;

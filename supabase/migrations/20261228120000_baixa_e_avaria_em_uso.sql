@@ -19,17 +19,29 @@ alter table public.avaria alter column movimento_id drop not null;
 alter table public.unidade
   add column avaria_em_uso boolean not null default false;
 
+-- Como a marca estava antes da devolução, para o estorno poder devolvê-la.
+alter table public.movimento_item
+  add column avaria_em_uso_antes boolean not null default false;
+
+-- Trilha: toda mudança da marca e quem registrou cada avaria avulsa (na devolução, o autor
+-- já está no movimento).
+create trigger unidade_log_avaria after update of avaria_em_uso on public.unidade
+  for each row execute function privado.registrar_alteracoes('id', 'avaria_em_uso');
+create trigger avaria_log_avulsa after insert on public.avaria
+  for each row when (new.movimento_id is null)
+  execute function privado.registrar_alteracoes('id', 'gravidade');
+
 -- Baixa: no máximo uma aberta por peça; reativar fecha a baixa. ------------------------
 create table public.baixa (
   id uuid primary key default gen_random_uuid(),
   obra_id uuid not null,
   unidade_id uuid not null,
   motivo public.motivo_baixa not null,
-  detalhes text,
-  usuario_id uuid not null,
+  detalhes text check (detalhes is null or (length(btrim(detalhes)) > 0 and length(detalhes) <= 300)),
+  usuario_id uuid not null references public.usuario (id),
   criada_em timestamptz not null default now(),
   reativada_em timestamptz,
-  reativada_por uuid,
+  reativada_por uuid references public.usuario (id),
   foreign key (unidade_id, obra_id) references public.unidade (id, obra_id)
 );
 create unique index baixa_aberta_por_unidade
@@ -70,11 +82,15 @@ begin
   if v.status <> 'livre' then
     raise exception 'Só dá baixa em peça livre.' using errcode = 'P0002';
   end if;
+  if length(p_detalhes) > 300 then
+    raise exception 'Detalhes da baixa: texto de até 300 caracteres.' using errcode = '22023';
+  end if;
   update public.unidade set status = 'baixada', avaria_em_uso = false where id = v.id;
   insert into public.baixa (obra_id, unidade_id, motivo, detalhes, usuario_id)
-    values (p_obra, p_unidade, p_motivo, p_detalhes, (select auth.uid()));
-  insert into public.alteracao (obra_id, tabela, registro_id, campo, de, para, usuario_id)
-    values (p_obra, 'unidade', v.id, 'status', 'livre', 'baixada', (select auth.uid()));
+    values (p_obra, p_unidade, p_motivo, nullif(btrim(p_detalhes), ''), (select auth.uid()));
+  insert into public.alteracao (obra_id, tabela, registro_id, campo, de, para, usuario_id, usuario_nome)
+    values (p_obra, 'unidade', v.id, 'status', 'livre', 'baixada', (select auth.uid()),
+      (select nome from public.usuario where id = (select auth.uid())));
 end;
 $$;
 
@@ -98,8 +114,9 @@ begin
   update public.unidade set status = 'livre' where id = v.id;
   update public.baixa set reativada_em = now(), reativada_por = (select auth.uid())
     where unidade_id = p_unidade and reativada_em is null;
-  insert into public.alteracao (obra_id, tabela, registro_id, campo, de, para, usuario_id)
-    values (p_obra, 'unidade', v.id, 'status', 'baixada', 'livre', (select auth.uid()));
+  insert into public.alteracao (obra_id, tabela, registro_id, campo, de, para, usuario_id, usuario_nome)
+    values (p_obra, 'unidade', v.id, 'status', 'baixada', 'livre', (select auth.uid()),
+      (select nome from public.usuario where id = (select auth.uid())));
 end;
 $$;
 
@@ -125,14 +142,20 @@ begin
   if coalesce(p_foto, '') !~ ('^' || p_obra::text || '/[0-9a-f-]{36}\.jpg$')
      or not exists (
        select 1 from storage.objects o
-        where o.bucket_id = 'avarias' and o.name = p_foto and o.owner = (select auth.uid())
+        where o.bucket_id = 'avarias' and o.name = p_foto and o.owner_id = (select auth.uid())::text
      )
      or exists (select 1 from public.avaria a where a.foto_path = p_foto) then
     raise exception 'A avaria precisa de foto e motivo (RN-09).' using errcode = 'AL005';
   end if;
+  if length(p_detalhes) > 300 then
+    raise exception 'Detalhes da avaria: texto de até 300 caracteres.' using errcode = '22023';
+  end if;
   select * into v from public.unidade where id = p_unidade and obra_id = p_obra for update;
   if v.id is null then
     raise exception 'Peça não encontrada.' using errcode = 'P0002';
+  end if;
+  if v.status = 'manutencao'::public.status_unidade then
+    raise exception 'Peça já está em manutenção.' using errcode = '22023';
   end if;
   if v.status = 'baixada'::public.status_unidade then
     raise exception 'Peça baixada não recebe avaria.' using errcode = 'P0002';
@@ -142,30 +165,52 @@ begin
     raise exception 'Peça com alguém: só avaria que continua em uso. Para tirar de uso, registre na devolução.'
       using errcode = '22023';
   end if;
-  insert into public.avaria (obra_id, unidade_id, movimento_id, motivo, foto_path, gravidade)
-    values (p_obra, p_unidade, null, p_motivo, p_foto, p_gravidade)
+  insert into public.avaria (obra_id, unidade_id, movimento_id, motivo, foto_path, detalhes, gravidade)
+    values (p_obra, p_unidade, null, p_motivo, p_foto, nullif(btrim(p_detalhes), ''), p_gravidade)
     returning id into v_id;
   if p_gravidade = 'continua_em_uso'::public.gravidade_avaria then
     update public.unidade set avaria_em_uso = true where id = v.id;
-  elsif v.status <> 'manutencao'::public.status_unidade then
+  else
     -- tira_de_uso numa peça livre: vai para manutenção e limpa a marca de em uso.
     update public.unidade
        set status = 'manutencao'::public.status_unidade, avaria_em_uso = false where id = v.id;
-    insert into public.alteracao (obra_id, tabela, registro_id, campo, de, para, usuario_id)
-      values (p_obra, 'unidade', v.id, 'status', v.status::text, 'manutencao', (select auth.uid()));
+    insert into public.alteracao (obra_id, tabela, registro_id, campo, de, para, usuario_id, usuario_nome)
+      values (p_obra, 'unidade', v.id, 'status', v.status::text, 'manutencao', (select auth.uid()),
+      (select nome from public.usuario where id = (select auth.uid())));
   end if;
   return v_id;
+end;
+$$;
+
+-- RPC: a avaria que continuava em uso foi resolvida (conserto feito no almoxarifado). -----
+create function public.resolver_avaria(p_obra uuid, p_unidade uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not privado.pode_lancar(p_obra) then
+    raise exception 'Sem permissão nesta obra.' using errcode = '42501';
+  end if;
+  update public.unidade set avaria_em_uso = false
+   where id = p_unidade and obra_id = p_obra and avaria_em_uso;
+  if not found then
+    raise exception 'Peça sem avaria para resolver.' using errcode = 'P0002';
+  end if;
 end;
 $$;
 
 revoke all on function
   public.registrar_baixa(uuid, uuid, public.motivo_baixa, text),
   public.reativar_unidade(uuid, uuid),
+  public.resolver_avaria(uuid, uuid),
   public.registrar_avaria(uuid, uuid, public.motivo_avaria, text, text, public.gravidade_avaria)
   from public, anon;
 grant execute on function
   public.registrar_baixa(uuid, uuid, public.motivo_baixa, text),
   public.reativar_unidade(uuid, uuid),
+  public.resolver_avaria(uuid, uuid),
   public.registrar_avaria(uuid, uuid, public.motivo_avaria, text, text, public.gravidade_avaria)
   to authenticated;
 
@@ -354,16 +399,21 @@ begin
   returning id into v_movimento;
 
   for v_i in 1 .. coalesce(array_length(v_todas, 1), 0) loop
-    insert into public.movimento_item (movimento_id, obra_id, unidade_id, avariada, retirada_id)
+    insert into public.movimento_item (movimento_id, obra_id, unidade_id, avariada, retirada_id,
+      avaria_em_uso_antes)
     values (v_movimento, p_obra, v_todas[v_i], v_avariadas[v_i],
-      (select movimento_retirada_id from public.posse where unidade_id = v_todas[v_i]));
+      (select movimento_retirada_id from public.posse where unidade_id = v_todas[v_i]),
+      (select avaria_em_uso from public.unidade where id = v_todas[v_i]));
     delete from public.posse where unidade_id = v_todas[v_i];
     update public.unidade
        set status = (case
                        when not v_avariadas[v_i] then 'livre'
                        when v_gravidades[v_i] = 'continua_em_uso' then 'livre'
                        else 'manutencao' end)::public.status_unidade,
-           avaria_em_uso = (v_avariadas[v_i] and v_gravidades[v_i] = 'continua_em_uso')
+           -- Voltar em ordem não conserta: a marca anterior fica até alguém resolver.
+           avaria_em_uso = case when v_avariadas[v_i]
+                                then v_gravidades[v_i] = 'continua_em_uso'
+                                else avaria_em_uso end
      where id = v_todas[v_i];
     if v_avariadas[v_i] then
       insert into public.avaria (obra_id, unidade_id, movimento_id, motivo, foto_path, detalhes, gravidade)
@@ -375,3 +425,114 @@ begin
   return v_movimento;
 end;
 $$;
+
+-- Estorno: a situação esperada depende da gravidade, e a marca volta ao que era. ---------
+create or replace FUNCTION public.estornar_movimento(p_obra uuid, p_movimento uuid, p_motivo text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v public.movimento;
+  v_estorno uuid;
+  v_item record;
+  v_origem public.movimento;
+begin
+  if not privado.eh_engenheiro(p_obra) then
+    raise exception 'Só o engenheiro estorna lançamentos.' using errcode = '42501';
+  end if;
+  if length(trim(coalesce(p_motivo, ''))) < 5 then
+    raise exception 'Escreva o motivo do estorno.' using errcode = '22023';
+  end if;
+  select * into v from public.movimento where id = p_movimento and obra_id = p_obra for update;
+  if v.id is null or v.tipo not in ('retirada', 'devolucao') then
+    raise exception 'Lançamento não encontrado.' using errcode = 'P0002';
+  end if;
+  if exists (select 1 from public.movimento where estorno_de = v.id) then
+    raise exception 'Este lançamento já foi estornado.' using errcode = 'AL006';
+  end if;
+  -- Nada depois com as mesmas peças.
+  if exists (
+    select 1 from public.movimento_item i
+      join public.movimento_item j on j.unidade_id = i.unidade_id and j.movimento_id <> i.movimento_id
+      join public.movimento m on m.id = j.movimento_id
+     where i.movimento_id = v.id and m.ordem > v.ordem
+       -- o par lançamento estornado + estorno já se anulou: não conta
+       and m.tipo <> 'estorno' and not exists (select 1 from public.movimento e where e.estorno_de = m.id)
+  ) then
+    raise exception 'As peças deste lançamento já tiveram outro movimento. Estorne primeiro o mais novo.'
+      using errcode = 'AL007';
+  end if;
+
+  insert into public.movimento (obra_id, tipo, pessoa_id, usuario_id, via, estorno_de, obs)
+  values (p_obra, 'estorno', v.pessoa_id, (select auth.uid()), v.via, v.id, trim(p_motivo))
+  returning id into v_estorno;
+
+  for v_item in
+    select i.unidade_id, i.retirada_id, i.avaria_em_uso_antes, u.status,
+           exists (select 1 from public.avaria a where a.movimento_id = v.id
+                    and a.unidade_id = i.unidade_id and a.gravidade = 'tira_de_uso') as tirou_de_uso
+      from public.movimento_item i
+      join public.unidade u on u.id = i.unidade_id
+     where i.movimento_id = v.id
+     for update of u
+  loop
+    insert into public.movimento_item (movimento_id, obra_id, unidade_id)
+    values (v_estorno, p_obra, v_item.unidade_id);
+    if v.tipo = 'retirada' then
+      if not exists (select 1 from public.posse where unidade_id = v_item.unidade_id and movimento_retirada_id = v.id) then
+        raise exception 'As peças deste lançamento mudaram depois. Estorne primeiro o mais novo.' using errcode = 'AL007';
+      end if;
+      delete from public.posse where unidade_id = v_item.unidade_id;
+      update public.unidade set status = 'livre' where id = v_item.unidade_id;
+    else
+      -- Ainda como a devolução deixou (sem conserto ou baixa no meio).
+      if v_item.status <> (case when v_item.tirou_de_uso then 'manutencao' else 'livre' end)::public.status_unidade
+         or exists (select 1 from public.alteracao l
+                     where l.registro_id = v_item.unidade_id and l.tabela = 'unidade'
+                       and l.campo = 'status' and l.criado_em > coalesce(v.recebido_em, v.criado_em)) then
+        raise exception 'As peças deste lançamento mudaram depois. Estorne primeiro o mais novo.' using errcode = 'AL007';
+      end if;
+      select * into v_origem from public.movimento where id = v_item.retirada_id;
+      insert into public.posse (unidade_id, obra_id, pessoa_id, desde, via, movimento_retirada_id)
+      values (v_item.unidade_id, p_obra, v.pessoa_id, v_origem.criado_em, v_origem.via, v_origem.id);
+      -- A marca de avaria volta ao que era, salvo se alguém mexeu nela depois da devolução.
+      update public.unidade
+         set status = 'em_uso',
+             avaria_em_uso = case
+               when exists (select 1 from public.alteracao l
+                             where l.registro_id = v_item.unidade_id
+                               and l.tabela = 'unidade' and l.campo = 'avaria_em_uso'
+                               and l.criado_em > coalesce(v.recebido_em, v.criado_em))
+                 or exists (select 1 from public.avaria a
+                             where a.unidade_id = v_item.unidade_id and a.movimento_id is null
+                               and a.criado_em > coalesce(v.recebido_em, v.criado_em))
+               then avaria_em_uso else v_item.avaria_em_uso_antes end
+       where id = v_item.unidade_id;
+    end if;
+  end loop;
+
+  return v_estorno;
+end;
+$function$;
+
+-- Retenção (LGPD): a foto da avaria que continuou em uso vence a partir de quando a marca saiu.
+create or replace FUNCTION public.fotos_vencidas(p_limite integer DEFAULT 100)
+ RETURNS SETOF text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select a.foto_path from public.avaria a
+   where a.foto_apagada_em is null
+     and exists (
+       select 1 from public.alteracao l
+        where l.tabela = 'unidade' and l.registro_id = a.unidade_id
+          and ((l.campo = 'status' and l.de = 'manutencao')
+            or (a.gravidade = 'continua_em_uso' and l.campo = 'avaria_em_uso' and l.de = 'true'))
+          and l.criado_em > a.criado_em
+          and l.criado_em < now() - make_interval(months => (select meses_fotos from privado.retencao)))
+   order by a.criado_em
+   limit least(greatest(p_limite, 1), 500);
+$function$;

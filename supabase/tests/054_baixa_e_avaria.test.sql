@@ -1,6 +1,6 @@
 -- M13+ · Baixa por peça e avaria com gravidade. Usa o seed.
 begin;
-select plan(37);
+select plan(62);
 
 -- Fixture: tipo e unidades na obra do seed --------------------------------------------
 insert into public.tipo_ferramenta (id, obra_id, nome, icone, prefixo, valor_reposicao) values
@@ -19,6 +19,11 @@ insert into public.unidade (id, obra_id, tipo_id, codigo, status) values
 
 -- Fotos de avaria avulsa já enviadas pelo almoxarife (b…0002) ao Storage.
 insert into storage.objects (bucket_id, name, owner, owner_id) values
+  ('avarias', 'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000011.jpg', 'b0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000002'),
+  ('avarias', 'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000012.jpg', 'b0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000002'),
+  ('avarias', 'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000013.jpg', 'b0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000002'),
+  ('avarias', 'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000014.jpg', 'b0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000002'),
+  ('avarias', 'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000015.jpg', 'b0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000002'),
   ('avarias', 'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000005.jpg', 'b0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000002'),
   ('avarias', 'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000006.jpg', 'b0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000002'),
   ('avarias', 'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000007.jpg', 'b0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000002'),
@@ -239,7 +244,93 @@ select is(
      where foto_path = 'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000010.jpg'),
   'tira_de_uso', 'avaria sem gravidade grava tira_de_uso por padrão');
 
+-- Trilha, conserto, estorno e retenção ----------------------------------------------
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+select is((select detalhes from public.avaria where foto_path like '%000000000005.jpg'), 'risco na carcaça',
+  'avaria avulsa grava os detalhes');
+select throws_ok($q$ select public.registrar_avaria('a0000000-0000-4000-8000-000000000001', 'd2000000-0000-4000-8000-000000000005', 'desgaste'::public.motivo_avaria, repeat('x', 301),
+       'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000011.jpg', 'continua_em_uso'::public.gravidade_avaria) $q$,
+  '22023', null, 'detalhes com mais de 300 caracteres são recusados');
+select throws_ok($q$ select public.registrar_avaria('a0000000-0000-4000-8000-000000000001', 'd2000000-0000-4000-8000-000000000006', 'desgaste'::public.motivo_avaria, null,
+       'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000011.jpg', 'continua_em_uso'::public.gravidade_avaria) $q$,
+  '22023', null, 'peça em manutenção não recebe avaria que continua em uso');
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+select throws_ok($q$ select public.resolver_avaria('a0000000-0000-4000-8000-000000000001', 'd2000000-0000-4000-8000-000000000005') $q$,
+  '42501', null, 'consulta não marca avaria como resolvida');
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+select lives_ok($q$ select public.resolver_avaria('a0000000-0000-4000-8000-000000000001', 'd2000000-0000-4000-8000-000000000005') $q$,
+  'quem lança marca a avaria como resolvida');
+select results_eq($q$ select status::text, avaria_em_uso from public.unidade where id = 'd2000000-0000-4000-8000-000000000005' $q$,
+  $q$ values ('livre', false) $q$, 'peça resolvida perde a marca e continua livre');
+select throws_ok($q$ select public.resolver_avaria('a0000000-0000-4000-8000-000000000001', 'd2000000-0000-4000-8000-000000000005') $q$,
+  'P0002', null, 'peça sem marca não tem o que resolver');
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+select is((select count(*)::int from public.alteracao l join public.avaria a on a.id = l.registro_id
+   where l.tabela = 'avaria' and l.campo = 'gravidade' and l.para = 'continua_em_uso' and a.foto_path like '%000000000005.jpg'
+     and l.usuario_id = 'b0000000-0000-4000-8000-000000000002' and l.usuario_nome is not null),
+  1, 'avaria avulsa deixa na trilha quem registrou');
+select is((select count(*)::int from public.alteracao where registro_id = 'd2000000-0000-4000-8000-000000000005'
+   and campo = 'avaria_em_uso' and de = 'true' and para = 'false' and usuario_nome is not null),
+  1, 'resolver a avaria fica na trilha');
+select is((select count(*)::int from public.alteracao where registro_id = 'd2000000-0000-4000-8000-000000000002'
+   and campo = 'status' and usuario_nome is not null), 2, 'baixa e reativação gravam o nome de quem fez');
+-- Estorno da devolução com avaria que continua em uso (TF-09).
+select lives_ok($q$ select public.estornar_movimento('a0000000-0000-4000-8000-000000000001',
+       (select m.id from public.movimento m join public.movimento_item i on i.movimento_id = m.id
+         where i.unidade_id = 'd2000000-0000-4000-8000-000000000009' and m.tipo = 'devolucao' order by m.ordem desc limit 1), 'lançado errado') $q$,
+  'estorna devolução com avaria que continua em uso');
+select results_eq($q$ select status::text, avaria_em_uso from public.unidade where id = 'd2000000-0000-4000-8000-000000000009' $q$,
+  $q$ values ('em_uso', false) $q$, 'peça volta à pessoa sem a marca que a devolução criou');
+-- Devolver em ordem não apaga a marca de uma avaria anterior.
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+select lives_ok($q$ select public.registrar_avaria('a0000000-0000-4000-8000-000000000001', 'd2000000-0000-4000-8000-000000000009', 'desgaste'::public.motivo_avaria, null,
+       'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000012.jpg', 'continua_em_uso'::public.gravidade_avaria) $q$,
+  'marca a peça que está com a pessoa');
+select lives_ok($q$ select public.registrar_devolucao('a0000000-0000-4000-8000-000000000001', (select id from public.pessoa where obra_id = 'a0000000-0000-4000-8000-000000000001' and nome = 'Joaquim Silva'), null,
+       jsonb_build_array(jsonb_build_object('tipo', 'f0000000-0000-4000-8000-0000000000b1', 'quantidade', '1', 'avarias', '[]'::jsonb))) $q$,
+  'devolve a peça marcada sem avaria nova');
+select results_eq($q$ select status::text, avaria_em_uso from public.unidade where id = 'd2000000-0000-4000-8000-000000000009' $q$,
+  $q$ values ('livre', true) $q$, 'devolução em ordem preserva a marca');
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+select lives_ok($q$ select public.estornar_movimento('a0000000-0000-4000-8000-000000000001',
+       (select m.id from public.movimento m join public.movimento_item i on i.movimento_id = m.id
+         where i.unidade_id = 'd2000000-0000-4000-8000-000000000009' and m.tipo = 'devolucao' order by m.ordem desc limit 1), 'lançado errado') $q$,
+  'estorna a devolução em ordem');
+select results_eq($q$ select status::text, avaria_em_uso from public.unidade where id = 'd2000000-0000-4000-8000-000000000009' $q$,
+  $q$ values ('em_uso', true) $q$, 'estorno mantém a marca que já existia');
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+select lives_ok($q$ select public.registrar_devolucao('a0000000-0000-4000-8000-000000000001', (select id from public.pessoa where obra_id = 'a0000000-0000-4000-8000-000000000001' and nome = 'Joaquim Silva'), null,
+       jsonb_build_array(jsonb_build_object('tipo', 'f0000000-0000-4000-8000-0000000000b1', 'quantidade', '1', 'avarias', jsonb_build_array(jsonb_build_object('motivo', 'quebrada', 'foto', 'a0000000-0000-4000-8000-000000000001/e2000000-0000-4000-8000-000000000013.jpg'))))) $q$,
+  'devolve com avaria que tira de uso');
+select results_eq($q$ select status::text, avaria_em_uso from public.unidade where id = 'd2000000-0000-4000-8000-000000000009' $q$,
+  $q$ values ('manutencao', false) $q$, 'ir para manutenção limpa a marca');
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+select lives_ok($q$ select public.estornar_movimento('a0000000-0000-4000-8000-000000000001',
+       (select m.id from public.movimento m join public.movimento_item i on i.movimento_id = m.id
+         where i.unidade_id = 'd2000000-0000-4000-8000-000000000009' and m.tipo = 'devolucao' order by m.ordem desc limit 1), 'lançado errado') $q$,
+  'estorna a devolução com avaria que tira de uso');
+select results_eq($q$ select status::text, avaria_em_uso from public.unidade where id = 'd2000000-0000-4000-8000-000000000009' $q$,
+  $q$ values ('em_uso', true) $q$, 'estorno devolve a marca que existia antes');
+-- Peça que passou por manutenção ou baixa depois da devolução: não dá para estornar.
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+select lives_ok($q$ select public.registrar_devolucao('a0000000-0000-4000-8000-000000000001', (select id from public.pessoa where obra_id = 'a0000000-0000-4000-8000-000000000001' and nome = 'Joaquim Silva'), null,
+       jsonb_build_array(jsonb_build_object('tipo', 'f0000000-0000-4000-8000-0000000000b1', 'quantidade', '1', 'avarias', '[]'::jsonb))) $q$,
+  'devolve de novo');
 reset role;
+insert into public.alteracao (obra_id, tabela, registro_id, campo, de, para, criado_em)
+  values ('a0000000-0000-4000-8000-000000000001', 'unidade', 'd2000000-0000-4000-8000-000000000009', 'status', 'livre', 'manutencao', now() + interval '1 minute');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+select throws_ok($q$ select public.estornar_movimento('a0000000-0000-4000-8000-000000000001',
+       (select m.id from public.movimento m join public.movimento_item i on i.movimento_id = m.id
+         where i.unidade_id = 'd2000000-0000-4000-8000-000000000009' and m.tipo = 'devolucao' order by m.ordem desc limit 1), 'lançado errado') $q$,
+  'AL007', null, 'não estorna se a peça mudou de situação depois');
+reset role;
+-- Retenção (LGPD): a foto vence depois de resolvida; marca ainda aberta não vence.
+update public.avaria set criado_em = now() - interval '10 years' where foto_path like '%000000000005.jpg' or foto_path like '%000000000007.jpg';
+update public.alteracao set criado_em = now() - interval '9 years' where registro_id = 'd2000000-0000-4000-8000-000000000005' and campo = 'avaria_em_uso' and de = 'true';
+select ok(exists (select 1 from public.fotos_vencidas(500) f where f like '%000000000005.jpg'), 'foto de avaria resolvida há muito tempo vence');
+select ok(not exists (select 1 from public.fotos_vencidas(500) f where f like '%000000000007.jpg'), 'foto de avaria ainda aberta não vence');
 
 select * from finish();
 rollback;
